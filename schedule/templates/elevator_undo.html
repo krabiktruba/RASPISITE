@@ -1,0 +1,34 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="elevator-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Перевод групп</p>
+            <h1>ОТМЕНА ПЕРЕХОДА №{{ transition.pk }}</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{{ back }}">← К списку</a>
+        </div>
+    </header>
+
+    <section class="users-card">
+        {% if error %}
+            <p class="import-error">Отменить нельзя: {{ error }}</p>
+        {% else %}
+            <p>Переход от {{ transition.created_at|date:"d.m.Y H:i" }}.</p>
+            <p><strong>Вернутся прежние код и курс у групп:</strong> {{ result.restored|join:", "|default:"ни у одной" }}.</p>
+            {% if result.kept %}<p class="users-hint">Не тронуты, потому что их потом изменили вручную: {{ result.kept|join:", " }}.</p>{% endif %}
+            <form method="post">
+                {% csrf_token %}
+                <label class="workshop-check">
+                    <input type="checkbox" name="confirm" value="1">
+                    <span>Да, отменить переход</span>
+                </label>
+                <button type="submit" class="date-nav-link edit-link">Отменить переход</button>
+            </form>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

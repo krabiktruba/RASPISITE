@@ -84,7 +84,10 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'schedule.lang_middleware.LanguageMiddleware',
+    'schedule.actionlog.ActionLogMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'schedule.mode_middleware.RememberModeMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -182,21 +185,18 @@ CSRF_COOKIE_NAME = 'raspisite_csrftoken'
 CSRF_FAILURE_VIEW = 'schedule.views.csrf_failed'
 
 
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
-
-
 # Тесты: таблицы приложений schedule и diary создаются SQL-скриптами, а не
 # миграциями, поэтому в тестовой базе их нужно создать прямо из моделей. Таблицы Profile
 # и AccessCode ссылаются на auth_user, поэтому миграции отключаются у всех
 # приложений сразу: тогда Django создаёт все таблицы вместе из моделей.
-if "test" in sys.argv:
+# Пока миграций нет (до первого `python manage.py makemigrations`), тестовая
+# база строится прямо из моделей. Когда файл 0001_initial.py появился, тесты
+# идут через настоящие миграции, и расхождение моделей с ними заметно.
+_HAS_MIGRATIONS = (
+    BASE_DIR / "schedule" / "migrations" / "0001_initial.py"
+).exists()
+
+if "test" in sys.argv and not _HAS_MIGRATIONS:
     MIGRATION_MODULES = {
         label: None
         for label in (
@@ -219,19 +219,64 @@ if "test" in sys.argv:
 # (python manage.py runserver). Чтобы отправлять настоящие, задайте
 # переменные окружения: EMAIL_HOST_USER (адрес Gmail сайта) и
 # EMAIL_HOST_PASSWORD (пароль приложения Google).
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+# В Django 6.1 почта настраивается одним словарём MAILERS. Старые EMAIL_BACKEND,
+# EMAIL_HOST_USER и другие EMAIL_* вместе с MAILERS задавать нельзя: Django
+# отвечает ImproperlyConfigured. Поэтому адрес и пароль лежат в обычных
+# переменных модуля, а не в настройках Django.
+# Документация: https://docs.djangoproject.com/en/6.1/howto/mailers-migration/
+MAIL_USER = os.environ.get("EMAIL_HOST_USER", "")
+MAIL_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 
-if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD and "test" not in sys.argv:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = "smtp.gmail.com"
-    EMAIL_PORT = 587
-    EMAIL_USE_TLS = True
+if MAIL_USER and MAIL_PASSWORD:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": "smtp.gmail.com",
+                "use_tls": True,
+                "username": MAIL_USER,
+                "password": MAIL_PASSWORD,
+                "timeout": 15,
+            },
+        },
+    }
 else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        },
+    }
+# Тесты Django сам подменяет на письма в памяти (mail.outbox).
 
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or "raspisite@localhost"
+DEFAULT_FROM_EMAIL = MAIL_USER or "raspisite@localhost"
 SITE_NAME = "RASPISITE"
 
 # Ссылка восстановления пароля живёт час
 PASSWORD_RESET_TIMEOUT = 60 * 60
+
+
+# ---------------------------------------------------------------------------
+# ИИ-помощник умной загрузки (раунд 79)
+# ---------------------------------------------------------------------------
+# Подсказывает тип таблицы и столбцы, когда правила не справились. Работает с
+# любой моделью, у которой есть OpenAI-совместимый адрес (Ollama, LM Studio,
+# llama.cpp server). Пока адрес или модель не заданы, ИИ выключен, а загрузка
+# работает по правилам. Пример для Ollama:
+#   AI_IMPORT_URL=http://localhost:11434/v1
+#   AI_IMPORT_MODEL=<имя модели, как её показывает «ollama list»>
+# По умолчанию допускаются только адреса на этом компьютере и в локальной
+# сети. Внешний адрес нужно разрешить явно: AI_IMPORT_ALLOW_REMOTE=1.
+AI_IMPORT_URL = os.environ.get("AI_IMPORT_URL", "")
+AI_IMPORT_MODEL = os.environ.get("AI_IMPORT_MODEL", "")
+AI_IMPORT_KEY = os.environ.get("AI_IMPORT_KEY", "")
+AI_IMPORT_TIMEOUT = os.environ.get("AI_IMPORT_TIMEOUT", "")
+AI_IMPORT_ALLOW_REMOTE = env_bool(os.environ, "AI_IMPORT_ALLOW_REMOTE", False)
+
+# Фото и сканы (раунд 80). Читаются двумя способами: «зрячей» ИИ-моделью
+# (если задана AI_IMPORT_VISION_MODEL, например модель с поддержкой картинок
+# в Ollama; картинка уходит только на локальный адрес) и программой
+# Tesseract OCR (она ставится отдельно, в интернет ничего не уходит).
+AI_IMPORT_VISION_MODEL = os.environ.get("AI_IMPORT_VISION_MODEL", "")
+OCR_TESSERACT_CMD = os.environ.get("OCR_TESSERACT_CMD", "")
+OCR_LANGS = os.environ.get("OCR_LANGS", "rus+eng")
+OCR_TIMEOUT = os.environ.get("OCR_TIMEOUT", "")

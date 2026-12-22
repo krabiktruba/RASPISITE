@@ -1,0 +1,118 @@
+{% extends "main.html" %}
+{% load static %}
+
+{% block scripts %}
+    <script src="{% static 'filter.js' %}" defer></script>
+    <script src="{% static 'memo_form.js' %}" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Записка появится в субботней карточке выбранной недели и хранится, пока её не удалят</p>
+            <h1>{% if memo %}ЗАПИСКА: ПРАВКА{% else %}НОВАЯ ЗАПИСКА{% endif %}</h1>
+        </div>
+    </header>
+
+    <section class="users-card memo-card">
+
+        {% if errors %}
+            <ul class="bulk-errors" role="alert">
+                {% for text in errors %}<li>{{ text }}</li>{% endfor %}
+            </ul>
+        {% endif %}
+
+        <form class="users-form memo-form" method="post" data-memo-form
+              action="{% if memo %}{% url 'memo_edit' memo_id=memo.pk %}{% else %}{% url 'memo_new' %}{% endif %}">
+            {% csrf_token %}
+            <input type="hidden" name="back" value="{{ back_group }}">
+
+            <label for="memo-week">Неделя (любая дата этой недели)</label>
+            <input id="memo-week" type="date" name="week" value="{{ values.week }}" required>
+            <p class="users-hint">Можно назначить до {{ weeks_max }} недель вперёд.</p>
+
+            <fieldset class="memo-scope">
+                <legend>Кому</legend>
+                {% for value, label in scopes %}
+                    <label class="memo-radio">
+                        <input type="radio" name="scope" value="{{ value }}" data-memo-scope
+                               {% if values.scope == value %}checked{% endif %}>
+                        {{ label }}
+                    </label>
+                {% endfor %}
+            </fieldset>
+
+            <div class="period-groups memo-groups" data-filter data-memo-groups>
+                <span class="period-groups-title">Группы</span>
+                <div class="memo-quick">
+                    <button class="note-btn note-btn-light" type="button" data-memo-pick="all">Все</button>
+                    <button class="note-btn note-btn-light" type="button" data-memo-pick="none">Снять</button>
+                    {% for course in courses %}
+                        <button class="note-btn note-btn-light" type="button" data-memo-pick="course" data-course="{{ course }}">{{ course }} курс</button>
+                    {% endfor %}
+                </div>
+                <input type="search" data-filter-input autocomplete="off"
+                       maxlength="40" placeholder="Найти группу…" aria-label="Найти группу">
+                <div class="period-groups-list">
+                    {% for group in groups %}
+                        <label class="period-group" data-filter-item>
+                            <input type="checkbox" name="groups" value="{{ group.pk }}" data-course="{{ group.group_course_id }}"
+                                   {% if group.pk in values.groups %}checked{% endif %}>
+                            <span>{{ group.group_name }}</span>
+                        </label>
+                    {% empty %}
+                        <p class="users-hint">У вас нет групп, которым можно писать.</p>
+                    {% endfor %}
+                </div>
+                <p class="workshop-hint" data-filter-empty hidden>Ничего не найдено.</p>
+            </div>
+
+            <div class="period-groups memo-students" data-filter data-memo-students>
+                <span class="period-groups-title">Студенты</span>
+                <input type="search" data-filter-input autocomplete="off"
+                       maxlength="40" placeholder="Найти студента или группу…" aria-label="Найти студента">
+                <div class="period-groups-list">
+                    {% for student in students %}
+                        <label class="period-group" data-filter-item>
+                            <input type="checkbox" name="students" value="{{ student.pk }}"
+                                   {% if student.pk in values.students %}checked{% endif %}>
+                            <span>{{ student.name }} <em class="memo-student-group">{{ student.group }}</em></span>
+                        </label>
+                    {% empty %}
+                        <p class="users-hint">Студентов для выбора нет.</p>
+                    {% endfor %}
+                </div>
+                <p class="workshop-hint" data-filter-empty hidden>Ничего не найдено.</p>
+            </div>
+
+            <label for="memo-text">Текст (до {{ text_max }} символов)</label>
+            <textarea id="memo-text" name="text" rows="4" maxlength="{{ text_max }}" required>{{ values.text }}</textarea>
+
+            <div class="memo-flags">
+                <label class="workshop-check"><input type="checkbox" name="bold" value="1" {% if values.bold %}checked{% endif %}> Жирный</label>
+                <label class="workshop-check"><input type="checkbox" name="italic" value="1" {% if values.italic %}checked{% endif %}> Курсив</label>
+                <label class="workshop-check"><input type="checkbox" name="important" value="1" {% if values.important %}checked{% endif %}> Важно (студентам придёт уведомление)</label>
+                {% if is_admin %}
+                    <label class="workshop-check"><input type="checkbox" name="use_color" value="1" {% if values.use_color %}checked{% endif %}> Цвет текста</label>
+                    <input type="color" name="color" value="{{ values.color|default:'#3655d9' }}" aria-label="Цвет текста">
+                {% endif %}
+            </div>
+
+            <div class="change-inline-buttons">
+                <button class="auth-button" type="submit">Сохранить</button>
+                <a class="change-inline-cancel" href="{% if back_group %}{% url 'group_schedule' group_id=back_group %}{% else %}{% url 'groups' %}{% endif %}">Отмена</a>
+            </div>
+        </form>
+
+        {% if memo %}
+            <form class="memo-delete" method="post" action="{% url 'memo_delete' memo_id=memo.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="back" value="{{ back_group }}">
+                <button class="note-btn note-btn-danger" type="submit">Удалить записку</button>
+            </form>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

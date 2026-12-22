@@ -16,6 +16,8 @@
             <a class="date-nav-link" href="{% url 'diary_home' %}">Дневник</a>
             <a class="date-nav-link" href="{% url 'diary_journal' %}">Журнал</a>
 
+            {% include "diary/journal_toggle.html" %}
+
             {% if week_mode %}
                 <nav class="date-nav" aria-label="Недели">
                     <a class="date-nav-link" href="{{ prev_url }}">← Неделя</a>
@@ -58,7 +60,7 @@
                                 <a href="{{ item.url }}" title="Журнал группы за этот период">{{ item.group.group_name }}</a>
                             </th>
                             <td>{{ item.students }}</td>
-                            <td>{{ item.lessons }}</td>
+                            <td>{{ item.lessons|default_if_none:"—" }}</td>
                             <td>{{ item.scores }}</td>
                             <td>{{ item.average }}</td>
                         </tr>

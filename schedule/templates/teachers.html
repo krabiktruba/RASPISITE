@@ -22,6 +22,8 @@
 
         <div class="page-head-actions">
 
+            {% include "teachers_modes.html" %}
+
             <!-- Поиск преподавателя: список фильтруется по мере ввода (filter.js).
                  Без JavaScript список целиком раскрывается при выборе поля. -->
             <div class="teacher-picker" data-filter>
@@ -91,7 +93,7 @@
                             <span class="day-date">{{ day.label }}</span>
                         </span>
 
-                        <span class="daily-meta">{{ day.shift_label }}</span>
+                        <span class="daily-meta">{{ day.shift_label }}{% if day.working_saturday %} · Рабочая суббота{% endif %}</span>
 
                     </header>
 
@@ -101,7 +103,9 @@
 
                     {% else %}
 
-                        <div class="pairs">
+                        {% if day.free_saturday %}<p class="day-free">Выходной</p>{% endif %}
+
+                        <div class="pairs{% if day.free_saturday %} is-free{% endif %}">
 
                             {% for pair in day.pairs %}
 
@@ -131,8 +135,9 @@
                                     <div class="pair-name">
                                         {% if pair.lessons %}
                                             {% for lesson in pair.lessons %}
-                                                <div{% if lesson.description %} class="has-description" title="{{ lesson.description }}"{% endif %}>
+                                                <div class="{% if lesson.description %}has-description{% endif %}{% if lesson.pale %} is-pale{% endif %}"{% if lesson.description %} title="{{ lesson.description }}"{% elif lesson.pale %} title="{{ lesson.pale }}"{% endif %}>
                                                     {{ lesson.subject }}
+                                                    {% if lesson.pale %}<span class="status-badge status-pale">{{ lesson.pale }}</span>{% endif %}
                                                     {% if lesson.status_label %}
                                                         <span class="status-badge status-{{ lesson.status }}">{{ lesson.status_label }}</span>
                                                     {% endif %}
@@ -147,7 +152,7 @@
                                         {% if pair.lessons %}
                                             {% for lesson in pair.lessons %}
                                                 <div>
-                                                    {{ lesson.group.group_name }}
+                                                    {% include "group_link.html" with group_id=lesson.group.group_id name=lesson.group.group_name date_iso=date_param %}
                                                     {% if lesson.room %}<span class="pair-room">{{ lesson.room|room_label }}</span>{% endif %}
                                                     {% if lesson.note %}
                                                         <span class="pair-note">{{ lesson.note }}</span>

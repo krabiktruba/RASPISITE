@@ -1,0 +1,1 @@
+{% load people modelinks %}{# Имя преподавателя ссылкой по режиму (расписание или карточка); без id — просто текст. Параметры: teacher_id, name, date_iso #}{% if teacher_id %}<a class="name-link" href="{% teacher_href teacher_id date_iso %}">{{ name|person }}</a>{% else %}{{ name|person }}{% endif %}

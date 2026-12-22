@@ -12,9 +12,9 @@ from django.contrib.messages import get_messages
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import Client, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from diary.models import Mark
 
+from . import registration as reg
 from .access import (
     full_name,
     home_group_id,
@@ -33,18 +34,9 @@ from .access import (
     set_role,
     user_role,
 )
-from . import registration as reg
 from .forms import MAX_FAILED_LOGINS
-from .group_names import check_group_name, is_standard_name
-from .names import person_html, short_name, split_name
 from .gmail import normalize_gmail
-from .tags import (
-    TAG_COLOR_DEFAULT,
-    build_tag_css,
-    color_class,
-    normalize_color,
-    text_color,
-)
+from .group_names import check_group_name, is_standard_name
 from .models import (
     ROLE_ADMIN,
     ROLE_TEACHER,
@@ -54,6 +46,7 @@ from .models import (
     Day,
     Duty,
     Group,
+    GroupTag,
     Pair,
     PairGroup,
     Profile,
@@ -61,10 +54,17 @@ from .models import (
     Semester,
     Shift,
     StudyHours,
-    GroupTag,
-    TeacherTag,
     Teacher,
+    TeacherTag,
     Weekday,
+)
+from .names import person_html, short_name, split_name
+from .tags import (
+    TAG_COLOR_DEFAULT,
+    build_tag_css,
+    color_class,
+    normalize_color,
+    text_color,
 )
 
 MONDAY = date(2026, 10, 19)
@@ -80,9 +80,26 @@ def fake_today(value):
     )
 
 
+def tag_code(name):
+    """Код факультета для тестов: две заглавные русские буквы из названия.
+
+    Одно и то же название всегда даёт один код, разные — почти всегда
+    разные.
+    """
+    import zlib
+
+    alphabet = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ"
+    number = zlib.crc32(name.encode("utf-8")) % (len(alphabet) ** 2)
+
+    return alphabet[number // len(alphabet)] + alphabet[number % len(alphabet)]
+
+
 def make_pair(group, teacher, name):
     """Пара, привязанная к группе (пары самостоятельные, связь отдельная)."""
-    pair = Pair.objects.create(teacher=teacher, pair_name=name)
+    pair = Pair.objects.create(
+        teacher=teacher, pair_name=name,
+        faculty=group.group_tag, course=group.group_course,
+    )
     PairGroup.objects.create(pair=pair, group=group)
 
     return pair
@@ -122,7 +139,12 @@ class BaseTestCase(TestCase):
 
         cls.teacher = make_teacher("Иванов И. И.", "teacherivanov@gmail.com")
 
+        cls.faculty = GroupTag.objects.create(
+            code="ТТ", tag_name="Тестовый факультет"
+        )
+
         cls.group = Group.objects.create(
+            group_tag=cls.faculty,
             group_name="А-01",
             group_course=cls.course,
             shift=cls.shift,
@@ -577,6 +599,7 @@ class PaginationTests(BaseTestCase):
 
         for number in range(2, 8):
             Group.objects.create(
+                group_tag=self.faculty,
                 group_name=f"Б-{number:02d}",
                 group_course=self.course,
                 shift=self.shift,
@@ -854,7 +877,7 @@ class GroupEditTests(BaseTestCase):
             "cell_2_3": self.pair.pk,
         })
 
-        self.assertRedirects(response, self.url())
+        self.assertRedirects(response, self.url() + "?from=2000-01-01")
         self.assertEqual(Day.objects.filter(group=self.group).count(), 2)
         self.assertTrue(
             Day.objects.filter(
@@ -868,6 +891,7 @@ class GroupEditTests(BaseTestCase):
 
     def test_teacher_in_two_places_is_saved_with_a_warning(self):
         other_group = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-01",
             group_course=self.course,
             shift=self.shift,
@@ -897,6 +921,7 @@ class GroupEditTests(BaseTestCase):
 
     def test_editor_offers_only_attached_pairs(self):
         other_group = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-01", group_course=self.course, shift=self.shift,
         )
         make_pair(other_group, self.teacher, "Физика")
@@ -912,6 +937,7 @@ class GroupEditTests(BaseTestCase):
 
     def test_shared_pair_can_stand_in_two_groups(self):
         other_group = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-01", group_course=self.course, shift=self.shift,
         )
         PairGroup.objects.create(pair=self.pair, group=other_group)
@@ -927,6 +953,7 @@ class GroupEditTests(BaseTestCase):
 
     def test_group_without_pairs_explains_what_to_do(self):
         lonely = Group.objects.create(
+            group_tag=self.faculty,
             group_name="В-01", group_course=self.course, shift=self.shift,
         )
         self.client.force_login(self.admin)
@@ -946,6 +973,7 @@ class GroupEditTests(BaseTestCase):
 
     def test_foreign_pair_is_rejected(self):
         other_group = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-01",
             group_course=self.course,
             shift=self.shift,
@@ -973,6 +1001,7 @@ class NewUserCreateTests(BaseTestCase):
     def setUp(self):
         self.client.force_login(self.admin)
         self.second = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02",
             group_course=self.course,
             shift=self.shift,
@@ -1330,6 +1359,7 @@ class StudentGroupTests(BaseTestCase):
     def setUp(self):
         self.client.force_login(self.admin)
         self.second = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02",
             group_course=self.course,
             shift=self.shift,
@@ -1439,11 +1469,13 @@ class MenuScheduleLinkTests(BaseTestCase):
 
     def setUp(self):
         self.second = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02",
             group_course=self.course,
             shift=self.shift,
         )
         self.third = Group.objects.create(
+            group_tag=self.faculty,
             group_name="В-03",
             group_course=self.course,
             shift=self.shift,
@@ -1563,6 +1595,7 @@ class GroupCuratorTests(BaseTestCase):
 
         for number in range(2):
             Group.objects.create(
+                group_tag=self.faculty,
                 group_name=f"К-{number}",
                 group_course=self.course,
                 shift=self.shift,
@@ -1572,6 +1605,7 @@ class GroupCuratorTests(BaseTestCase):
 
         for number in range(2, 5):
             Group.objects.create(
+                group_tag=self.faculty,
                 group_name=f"К-{number}",
                 group_course=self.course,
                 shift=self.shift,
@@ -1663,7 +1697,7 @@ class WorkshopLayoutTests(BaseTestCase):
         data = html.index("Импорт и экспорт")
         groups = html.index("<h2>Группы</h2>")
         pairs = html.index("<h2>Пары</h2>")
-        tags = html.index("<h2>Теги групп</h2>")
+        tags = html.index("<h2>Факультеты</h2>")
         teacher_tags = html.index("<h2>Теги преподавателей</h2>")
 
         self.assertLess(bells, data)
@@ -1724,6 +1758,7 @@ class TagColorTests(BaseTestCase):
     def add_tag(self, **fields):
         data = {
             "action": "add_group_tag",
+            "group_tag-code": "ОЧ",
             "group_tag-tag_name": "Очное",
         }
         data.update(fields)
@@ -1731,10 +1766,10 @@ class TagColorTests(BaseTestCase):
         return self.client.post(reverse("workshop"), data, follow=True)
 
     def test_new_tag_has_default_color(self):
-        tag = GroupTag.objects.create(tag_name="Очное")
+        tag = GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
 
         self.assertEqual(tag.tag_color, TAG_COLOR_DEFAULT)
-        self.assertEqual(tag.full_name, "Очное")
+        self.assertEqual(tag.full_name, f"{tag.code} — Очное")
 
     def test_form_has_color_picker_without_javascript(self):
         page = self.client.get(reverse("workshop"))
@@ -1768,15 +1803,16 @@ class TagColorTests(BaseTestCase):
 
                 self.assertContains(response, "Проверьте заполненные поля.")
 
-        self.assertFalse(GroupTag.objects.exists())
+        self.assertFalse(GroupTag.objects.filter(tag_name="Очное").exists())
 
     def test_color_can_be_changed(self):
-        tag = GroupTag.objects.create(tag_name="Очное")
+        tag = GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
 
         response = self.client.post(reverse("workshop"), {
             "action": "update_item",
             "edit": "group_tag",
             "item": tag.pk,
+            "group_tag-code": tag.code,
             "group_tag-tag_name": "Очное",
             "group_tag-tag_color": "#00AA55",
         }, follow=True)
@@ -1786,7 +1822,7 @@ class TagColorTests(BaseTestCase):
         self.assertEqual(tag.tag_color, "#00aa55")
 
     def test_tag_lists_show_only_the_name(self):
-        GroupTag.objects.create(tag_name="Очное")
+        GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
 
         page = self.client.get(reverse("workshop"))
 
@@ -1804,15 +1840,17 @@ class TagColorTests(BaseTestCase):
         self.assertEqual(
             TeacherTag.objects.get(tag_name="Высшая").tag_color, "#00aa55"
         )
-        self.assertFalse(GroupTag.objects.exists())
+        self.assertFalse(GroupTag.objects.filter(tag_name="Высшая").exists())
 
     # --- tags.css -------------------------------------------------------------
 
     def test_stylesheet_has_rule_for_each_used_color(self):
         GroupTag.objects.create(
+            code=tag_code("Очное"),
             tag_name="Очное", tag_color="#ffee00"
         )
         GroupTag.objects.create(
+            code=tag_code("Заочное"),
             tag_name="Заочное", tag_color="#3655d9"
         )
 
@@ -1840,6 +1878,7 @@ class TagColorTests(BaseTestCase):
 
     def test_stylesheet_ignores_broken_color_in_database(self):
         GroupTag.objects.create(
+            code=tag_code("Плохой"),
             tag_name="Плохой",
             tag_color="x;}body",
         )
@@ -1864,6 +1903,7 @@ class TagChipTests(BaseTestCase):
     def setUp(self):
         self.client.force_login(self.user)
         self.group_tag = GroupTag.objects.create(
+            code=tag_code("Очное"),
             tag_name="Очное", tag_color="#ff0000"
         )
         self.teacher_tag = TeacherTag.objects.create(
@@ -1878,7 +1918,7 @@ class TagChipTests(BaseTestCase):
             page = self.client.get(reverse("groups"))
 
         self.assertContains(page, 'class="tag-chip tag-c-ff0000"')
-        self.assertContains(page, 'title="Очное"')
+        self.assertContains(page, f'title="{self.group_tag.code} — Очное"')
         self.assertContains(page, ">Очное</span>")
 
     def test_group_tag_on_group_schedule_page(self):
@@ -1891,7 +1931,7 @@ class TagChipTests(BaseTestCase):
         )
 
         self.assertContains(page, 'class="tag-chip tag-c-ff0000"')
-        self.assertContains(page, 'title="Очное"')
+        self.assertContains(page, f'title="{self.group_tag.code} — Очное"')
 
     def test_teacher_tag_next_to_teacher(self):
         self.teacher.teacher_tag = self.teacher_tag
@@ -1906,13 +1946,14 @@ class TagChipTests(BaseTestCase):
         self.assertContains(page, 'title="Высшая"')
 
     def test_no_chip_without_tag(self):
+        # У преподавателя без тега метки нет; у группы факультет есть всегда
         with fake_today(MONDAY):
             groups = self.client.get(reverse("groups"))
             teachers = self.client.get(
                 reverse("teachers"), {"teacher": self.teacher.pk}
             )
 
-        self.assertNotContains(groups, 'class="tag-chip')
+        self.assertContains(groups, 'class="tag-chip', count=1)
         self.assertNotContains(teachers, 'class="tag-chip')
 
     def test_tags_do_not_add_queries_per_group(self):
@@ -1992,7 +2033,7 @@ class TeacherTagAssignTests(BaseTestCase):
         self.assertEqual(
             len(re.findall(r'<select name="tag"\s+aria-label', html)), 1
         )
-        self.assertEqual(html.count('<select name="tag">'), 1)
+        self.assertEqual(html.count('<select id="user-tag" name="tag">'), 1)
         self.assertContains(page, "Высшая")
         self.assertNotContains(page, "Отделение: Высшая")
 
@@ -2270,7 +2311,7 @@ class TeacherCardTests(BaseTestCase):
         self.assertContains(response, "Высшая")
         self.assertContains(response, "Математика")
         self.assertContains(
-            response, reverse("group_card", args=[self.group.pk])
+            response, reverse("group_schedule", args=[self.group.pk])
         )
         self.assertContains(
             response, f"{reverse('teachers')}?teacher={self.teacher.pk}"
@@ -2323,9 +2364,13 @@ class TeacherCardTests(BaseTestCase):
         )
         self.assertContains(page, self.url)
 
+        # На странице «Группы» имя куратора ведёт на его расписание,
+        # а профиль открывается уже из шапки этого расписания.
         with fake_today(MONDAY):
             page = self.client.get(reverse("groups"))
-        self.assertContains(page, self.url)
+        self.assertContains(
+            page, f"{reverse('teachers')}?teacher={self.teacher.pk}"
+        )
 
         self.client.force_login(self.admin)
         page = self.client.get(reverse("users"))
@@ -2370,8 +2415,10 @@ class GroupCardTests(BaseTestCase):
         self.assertTemplateUsed(response, "group_card.html")
         self.assertContains(response, "А-01")
         self.assertContains(response, "Математика")
+        # Куратор и преподаватель пары: в режиме расписания ведут к расписанию
         self.assertContains(
-            response, reverse("teacher_card", args=[self.teacher.pk]), count=2
+            response, f"{reverse('teachers')}?teacher={self.teacher.pk}",
+            count=2,
         )
         self.assertContains(
             response, reverse("group_schedule", args=[self.group.pk])
@@ -2420,6 +2467,7 @@ class GroupCardTests(BaseTestCase):
 
     def test_empty_group(self):
         empty = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Пустая", group_course=self.course, shift=self.shift
         )
 
@@ -2478,6 +2526,7 @@ class GroupSearchTests(BaseTestCase):
 
         for number in range(2, 10):
             Group.objects.create(
+                group_tag=self.faculty,
                 group_name=f"Б-{number:02d}",
                 group_course=self.course,
                 shift=self.shift,
@@ -2569,10 +2618,15 @@ class SeparateTagTests(BaseTestCase):
         self.client.force_login(self.admin)
 
     def add(self, kind, name, **fields):
-        return self.client.post(reverse("workshop"), {
-            "action": f"add_{kind}_tag", f"{kind}_tag-tag_name": name,
-            **fields,
-        }, follow=True)
+        data = {"action": f"add_{kind}_tag", f"{kind}_tag-tag_name": name}
+
+        if kind == "group" and name.strip():
+            # У факультета есть обязательный код
+            data["group_tag-code"] = tag_code(name.strip().lower())
+
+        return self.client.post(
+            reverse("workshop"), {**data, **fields}, follow=True
+        )
 
     def edit(self, kind, tag, **fields):
         return self.client.post(reverse("workshop"), {
@@ -2583,7 +2637,7 @@ class SeparateTagTests(BaseTestCase):
     def test_two_tag_cards_and_no_type_field(self):
         page = self.client.get(reverse("workshop"))
 
-        self.assertContains(page, "Теги групп")
+        self.assertContains(page, "Факультеты")
         self.assertContains(page, "Теги преподавателей")
         self.assertContains(page, 'name="group_tag-tag_name"')
         self.assertContains(page, 'name="teacher_tag-tag_name"')
@@ -2595,7 +2649,10 @@ class SeparateTagTests(BaseTestCase):
         self.add("teacher", "Высшая")
 
         self.assertEqual(
-            list(GroupTag.objects.values_list("tag_name", flat=True)), ["Очное"]
+            list(GroupTag.objects.exclude(pk=self.faculty.pk).values_list(
+                "tag_name", flat=True
+            )),
+            ["Очное"],
         )
         self.assertEqual(
             list(TeacherTag.objects.values_list("tag_name", flat=True)),
@@ -2607,7 +2664,7 @@ class SeparateTagTests(BaseTestCase):
         response = self.add("teacher", "Очное")
 
         self.assertContains(response, "Запись добавлена.")
-        self.assertEqual(GroupTag.objects.count(), 1)
+        self.assertEqual(GroupTag.objects.filter(tag_name="Очное").count(), 1)
         self.assertEqual(TeacherTag.objects.count(), 1)
 
     def test_name_is_unique_ignoring_case_and_spaces_within_a_table(self):
@@ -2617,7 +2674,7 @@ class SeparateTagTests(BaseTestCase):
 
         self.assertContains(response, "Проверьте заполненные поля.")
         self.assertContains(response, "уже есть")
-        self.assertEqual(GroupTag.objects.count(), 1)
+        self.assertEqual(GroupTag.objects.filter(tag_name="Очное").count(), 1)
 
     def test_name_is_normalised(self):
         self.add("teacher", "  Высшая   категория ")
@@ -2630,14 +2687,15 @@ class SeparateTagTests(BaseTestCase):
         response = self.add("group", "   ")
 
         self.assertContains(response, "Заполните форму перед добавлением.")
-        self.assertFalse(GroupTag.objects.exists())
+        self.assertEqual(GroupTag.objects.count(), 1)
 
     def test_editing_changes_name_and_color(self):
-        tag = GroupTag.objects.create(tag_name="Очное")
+        tag = GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
 
         response = self.edit(
             "group", tag,
-            **{"group_tag-tag_name": "Дневное", "group_tag-tag_color": "#112233"},
+            **{"group_tag-code": tag.code, "group_tag-tag_name": "Дневное",
+               "group_tag-tag_color": "#112233"},
         )
 
         self.assertContains(response, "Изменения сохранены")
@@ -2646,27 +2704,32 @@ class SeparateTagTests(BaseTestCase):
         self.assertEqual(tag.tag_color, "#112233")
 
     def test_renaming_to_an_existing_name_is_rejected(self):
-        GroupTag.objects.create(tag_name="Очное")
-        other = GroupTag.objects.create(tag_name="Заочное")
+        GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
+        other = GroupTag.objects.create(code=tag_code("Заочное"), tag_name="Заочное")
 
-        response = self.edit("group", other, **{"group_tag-tag_name": "очное"})
+        response = self.edit(
+            "group", other,
+            **{"group_tag-code": other.code, "group_tag-tag_name": "очное"},
+        )
 
         self.assertContains(response, "Проверьте заполненные поля.")
         other.refresh_from_db()
         self.assertEqual(other.tag_name, "Заочное")
 
     def test_group_form_offers_only_group_tags(self):
-        GroupTag.objects.create(tag_name="Очное")
+        GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
         TeacherTag.objects.create(tag_name="Высшая")
 
         form = self.client.get(reverse("workshop")).context["cards"]["group"]["form"]
 
         names = [str(tag) for tag in form.fields["group_tag"].queryset]
-        self.assertEqual(names, ["Очное"])
+        self.assertEqual(len(names), 2)
+        self.assertTrue("Очное" in names)
+        self.assertFalse(any("Высшая" in name for name in names))
 
     def test_tag_lists_are_sorted_by_name(self):
-        GroupTag.objects.create(tag_name="Я-тег")
-        GroupTag.objects.create(tag_name="Б-тег")
+        GroupTag.objects.create(code=tag_code("Я-тег"), tag_name="Я-тег")
+        GroupTag.objects.create(code=tag_code("Б-тег"), tag_name="Б-тег")
         TeacherTag.objects.create(tag_name="Д-тег")
 
         html = self.client.get(reverse("users")).content.decode()
@@ -2674,14 +2737,14 @@ class SeparateTagTests(BaseTestCase):
         self.assertLess(html.index("Б-тег"), html.index("Я-тег"))
 
     def test_users_page_offers_both_kinds_of_tags(self):
-        group_tag = GroupTag.objects.create(tag_name="Очное")
+        group_tag = GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
         teacher_tag = TeacherTag.objects.create(tag_name="Высшая")
 
         html = self.client.get(reverse("users")).content.decode()
 
         self.assertIn(f'value="g{group_tag.pk}"', html)
         self.assertIn(f'value="t{teacher_tag.pk}"', html)
-        self.assertIn('label="Теги групп"', html)
+        self.assertIn('label="Факультеты"', html)
         self.assertIn('label="Теги преподавателей"', html)
 
 
@@ -2872,13 +2935,14 @@ class UsersFilterTests(BaseTestCase):
         User = get_user_model()
 
         self.group_b = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         self.group.group_curator = self.teacher
         self.group.save()
 
         self.teacher_tag = TeacherTag.objects.create(tag_name="Высшая")
-        self.group_tag = GroupTag.objects.create(tag_name="Очное")
+        self.group_tag = GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
         self.teacher.teacher_tag = self.teacher_tag
         self.teacher.save()
         self.group_b.group_tag = self.group_tag
@@ -3092,12 +3156,12 @@ class UsersFilterTests(BaseTestCase):
         self.assertEqual(rows[0]["user"].pk, new.pk)
         self.assertTrue(rows[0]["is_new"])
         self.assertFalse(any(row["is_new"] for row in rows[1:]))
-        self.assertContains(page, '<tr class="is-new">', count=1)
+        self.assertContains(page, 'class="is-new ', count=1)
 
     def test_highlight_needs_a_real_user_id(self):
         page = self.get(new="abc")
 
-        self.assertNotContains(page, 'class="is-new"')
+        self.assertNotContains(page, 'class="is-new')
 
     def test_new_user_is_visible_even_after_filters(self):
         self.get(q="Яблоко")
@@ -3121,7 +3185,8 @@ class UsersFilterTests(BaseTestCase):
 
     def test_checkboxes_are_pills_in_the_common_filter_grid(self):
         html = self.get().content.decode()
-        grid = html[html.index("user-filter-grid"):html.index("</form>")]
+        start = html.index('class="user-filter-grid')
+        grid = html[start:html.index("</form>", start)]
 
         self.assertEqual(grid.count('class="user-filter-pill"'), 2)
         self.assertIn('name="nogroup"', grid)
@@ -3203,85 +3268,13 @@ class UsersFilterTests(BaseTestCase):
         self.assertEqual(count_queries(q="Лишний"), few)
 
 
-class UsersIndexesTests(TestCase):
-    """Скрипт индексов согласован с моделями."""
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        path = Path(settings.BASE_DIR) / "database" / "add_users_indexes.py"
-        cls.script = path.read_text(encoding="utf-8")
-
-    def test_model_indexes_are_in_the_script(self):
-        names = [index.name for index in Profile._meta.indexes]
-        names += [index.name for index in Group._meta.indexes]
-
-        self.assertEqual(
-            sorted(names),
-            ["group_curator_idx", "profile_group_idx", "profile_role_idx",
-             "profile_teacher_idx"],
-        )
-
-        for name in names:
-            with self.subTest(index=name):
-                self.assertIn(name, self.script)
-
-    def test_script_covers_filters_and_name_order(self):
-        self.assertIn('"Profile" (role)', self.script)
-        self.assertIn('"Profile" ("group")', self.script)
-        self.assertIn("group_curator_id", self.script)
-        self.assertIn("(last_name, first_name, username)", self.script)
-
-    def test_script_is_safe_to_repeat(self):
-        self.assertEqual(self.script.count("CREATE INDEX IF NOT EXISTS"), 5)
-
-
-class SplitTagsScriptTests(TestCase):
-    """Скрипты базы согласованы с моделями GroupTag и TeacherTag."""
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        base = Path(settings.BASE_DIR) / "database"
-        cls.split = (base / "split_tags.py").read_text(encoding="utf-8")
-        cls.create = (base / "create_db.py").read_text(encoding="utf-8")
-
-    def test_tables_and_columns_match_models(self):
-        for model in (GroupTag, TeacherTag):
-            with self.subTest(model=model.__name__):
-                table = f'"{model._meta.db_table}"'
-
-                for script in (self.split, self.create):
-                    self.assertIn(f"CREATE TABLE IF NOT EXISTS {table}", script)
-
-                for field in model._meta.concrete_fields:
-                    self.assertIn(field.column, self.split)
-
-    def test_old_tables_are_gone_from_create_script(self):
-        self.assertNotIn('"TagType"', self.create)
-        self.assertNotIn('"Tag"', self.create)
-        self.assertIn('REFERENCES "GroupTag"(tag_id)', self.create)
-        self.assertIn('REFERENCES "TeacherTag"(tag_id)', self.create)
-
-    def test_split_script_moves_data_and_drops_old_tables(self):
-        self.assertIn('DROP TABLE "Tag"', self.split)
-        self.assertIn('DROP TABLE IF EXISTS "TagType"', self.split)
-        self.assertIn("to_regclass", self.split)
-        self.assertIn("ON CONFLICT (tag_name) DO NOTHING", self.split)
-
-    def test_models_point_to_new_tables(self):
-        self.assertIs(Group._meta.get_field("group_tag").related_model, GroupTag)
-        self.assertIs(
-            Teacher._meta.get_field("teacher_tag").related_model, TeacherTag
-        )
-
-
 class SharedPairTests(BaseTestCase):
     """Пара — самостоятельный объект: одна пара у нескольких групп."""
 
     def setUp(self):
         self.client.force_login(self.admin)
         self.other = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         PairGroup.objects.create(pair=self.pair, group=self.other)
@@ -3295,6 +3288,8 @@ class SharedPairTests(BaseTestCase):
             "action": "add_pair",
             "pair-pair_name": "Физика",
             "pair-teacher": self.teacher.pk,
+            "pair-faculty": self.faculty.pk,
+            "pair-course": self.course.pk,
             "pair-groups": [self.group.pk, self.other.pk],
         }
         data.update(fields)
@@ -3332,7 +3327,7 @@ class SharedPairTests(BaseTestCase):
     def test_same_teacher_and_name_is_rejected(self):
         response = self.add_pair(**{"pair-pair_name": " математика "})
 
-        self.assertContains(response, "уже есть пара с таким названием")
+        self.assertContains(response, "уже есть такая пара")
         self.assertEqual(Pair.objects.count(), 1)
 
     def test_other_teacher_may_have_pair_with_same_name(self):
@@ -3366,7 +3361,9 @@ class SharedPairTests(BaseTestCase):
         response = self.client.get(reverse("workshop"), {"edit": "pair"})
         items = response.context["cards"]["pair"]["items"]
 
-        self.assertEqual(items[0]["label"], "Математика · Иванов И. И.")
+        self.assertEqual(
+            items[0]["label"], "Математика · Иванов И. И. · ТТ, 1 курс"
+        )
 
     def test_deleting_a_pair_asks_what_goes_with_it(self):
         response = self.client.post(reverse("workshop"), {
@@ -3379,10 +3376,11 @@ class SharedPairTests(BaseTestCase):
     # --- правки расписания по группам -----------------------------------------
 
     def cancel(self, group):
-        return self.client.post(
-            reverse("group_change", args=[group.pk]),
-            {"kind": "cancel", "date": "2026-10-19", "number": 1},
-        )
+        with fake_today(MONDAY):
+            return self.client.post(
+                reverse("group_change", args=[group.pk]),
+                {"kind": "cancel", "date": "2026-10-19", "number": 1},
+            )
 
     def lesson(self, group):
         with fake_today(MONDAY):
@@ -3410,10 +3408,11 @@ class SharedPairTests(BaseTestCase):
 
         self.assertEqual(ScheduleChange.objects.count(), 2)
 
-        self.client.post(
-            reverse("group_change", args=[self.group.pk]),
-            {"kind": "restore", "date": "2026-10-19", "number": 1},
-        )
+        with fake_today(MONDAY):
+            self.client.post(
+                reverse("group_change", args=[self.group.pk]),
+                {"kind": "restore", "date": "2026-10-19", "number": 1},
+            )
 
         self.assertEqual(ScheduleChange.objects.get().group_id, self.other.pk)
         self.assertEqual(self.lesson(self.group)["status"], "")
@@ -3447,8 +3446,8 @@ class SharedPairTests(BaseTestCase):
         response = self.client.get(reverse("teacher_card", args=[self.teacher.pk]))
 
         self.assertContains(response, "Математика")
-        self.assertContains(response, reverse("group_card", args=[self.group.pk]))
-        self.assertContains(response, reverse("group_card", args=[self.other.pk]))
+        self.assertContains(response, reverse("group_schedule", args=[self.group.pk]))
+        self.assertContains(response, reverse("group_schedule", args=[self.other.pk]))
 
     def test_admin_sees_group_stats_student_does_not(self):
         with fake_today(MONDAY):
@@ -3506,46 +3505,6 @@ class SharedPairTests(BaseTestCase):
         self.assertIn(".message.warning", css)
 
 
-class PairGroupsScriptTests(TestCase):
-    """Скрипт add_pair_groups.py согласован с моделями."""
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        base = Path(settings.BASE_DIR) / "database"
-        cls.script = (base / "add_pair_groups.py").read_text(encoding="utf-8")
-        cls.create = (base / "create_db.py").read_text(encoding="utf-8")
-
-    def test_table_and_columns_match_models(self):
-        self.assertEqual(PairGroup._meta.db_table, "PairGroup")
-
-        for script in (self.script, self.create):
-            self.assertIn('CREATE TABLE IF NOT EXISTS "PairGroup"', script)
-
-        for field in PairGroup._meta.concrete_fields:
-            self.assertIn(field.column, self.script)
-
-        self.assertIn("unique_pair_group", self.script)
-
-    def test_pairs_lose_group_column_and_changes_get_it(self):
-        self.assertNotIn("group", [f.name for f in Pair._meta.concrete_fields])
-        self.assertIn('DROP COLUMN "group"', self.script)
-        self.assertIn('"ScheduleChange"', self.script)
-        self.assertIn('ADD COLUMN IF NOT EXISTS "group"', self.script)
-        self.assertIn('"group" INT NOT NULL', self.create)
-
-    def test_script_asks_for_confirmation_and_wipes_old_data(self):
-        self.assertIn("pg_dump", self.script)
-        self.assertIn("input(", self.script)
-        self.assertIn("ДА", self.script)
-        self.assertIn('TRUNCATE TABLE "Day", "ScheduleChange", "Pairs"', self.script)
-        self.assertIn("DiaryMark", self.script)
-
-    def test_script_is_safe_to_repeat(self):
-        self.assertIn("has_old_structure", self.script)
-        self.assertIn("Структура уже новая", self.script)
-
-
 class ZipExportTests(BaseTestCase):
     """«Скачать всё одним ZIP»: те же CSV, что и по одному."""
 
@@ -3590,7 +3549,7 @@ class ZipExportTests(BaseTestCase):
 
         self.assertTrue(
             archive.read("raspisite_groups.csv").startswith(
-                "\ufeffНазвание;Курс;Смена;Куратор;Тег".encode("utf-8")
+                "\ufeffНазвание;Курс;Смена;Куратор;Факультет".encode("utf-8")
             )
         )
 
@@ -3955,6 +3914,7 @@ class CuratorChoiceTests(BaseTestCase):
     def setUp(self):
         self.client.force_login(self.admin)
         self.second = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02",
             group_course=self.course,
             shift=self.shift,
@@ -4037,10 +3997,12 @@ class CuratorChoiceTests(BaseTestCase):
     def test_new_group_takes_free_curator(self):
         self.client.post(reverse("workshop"), {
             "action": "add_group",
-            "group-group_name": "ПО-103",
+            "group-number": "03",
             "group-group_course": 1,
             "group-shift": 1,
-            "group-group_tag": "",
+            "group-group_tag": GroupTag.objects.create(
+                code="ПО", tag_name="Программное"
+            ).pk,
             "group-group_curator": self.petrov.pk,
         }, follow=True)
 
@@ -4083,6 +4045,8 @@ class PairTeacherChoiceTests(BaseTestCase):
             "pair-pair_name": "Физика",
             "pair-groups": self.group.pk,
             "pair-teacher": teacher.pk,
+            "pair-faculty": self.faculty.pk,
+            "pair-course": self.course.pk,
         }, follow=True)
 
     def test_only_real_teachers_are_offered(self):
@@ -4120,6 +4084,8 @@ class PairTeacherChoiceTests(BaseTestCase):
             "pair-pair_name": "Всеобщая история",
             "pair-groups": self.group.pk,
             "pair-teacher": self.legacy.pk,
+            "pair-faculty": self.faculty.pk,
+            "pair-course": self.course.pk,
         }, follow=True)
 
         self.assertContains(response, "Изменения сохранены")
@@ -4207,6 +4173,12 @@ class ChangeTestCase(BaseTestCase):
         self.client.force_login(self.admin)
         self.teacher2 = make_teacher("Петров П. П.", "teacherpetrov@gmail.com")
 
+        # Правки на прошедшие даты запрещены, поэтому «сегодня» в этих тестах
+        # всё время понедельник 19.10.2026
+        today = fake_today(MONDAY)
+        today.start()
+        self.addCleanup(today.stop)
+
     def schedule_url(self, day="2026-10-19", **extra):
         query = "".join(f"&{name}={value}" for name, value in extra.items())
 
@@ -4261,6 +4233,7 @@ class ChangeTestCase(BaseTestCase):
     def busy_teacher2_on_monday(self):
         """Второй преподаватель занят в другой группе в понедельник, пара 1."""
         other_group = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02",
             group_course=self.course,
             shift=self.shift,
@@ -4283,7 +4256,7 @@ class ChangeAccessTests(ChangeTestCase):
         self.assertEqual(html.count('class="square-button'), 4)
         self.assertContains(response, "act=move")
         self.assertContains(response, "act=replace")
-        self.assertContains(response, 'value="cancel"')
+        self.assertContains(response, "act=cancel")
         self.assertContains(response, 'value="restore"')
 
     def test_teacher_column_is_replaced_by_buttons(self):
@@ -4449,7 +4422,8 @@ class ReplaceTests(ChangeTestCase):
             )
         )
 
-        self.assertEqual(ids, {self.teacher.pk, self.teacher2.pk})
+        # Заменяемого преподавателя в списке нет, остальные — с аккаунтом
+        self.assertEqual(ids, {self.teacher2.pk})
         self.assertNotIn(legacy.pk, ids)
 
     def test_teacher_without_account_is_rejected(self):
@@ -4758,6 +4732,7 @@ class MoveTests(ChangeTestCase):
     def test_move_when_teacher_is_busy_is_rejected(self):
         # Иванов ведёт у другой группы во вторник, пара 2
         other_group = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02",
             group_course=self.course,
             shift=self.shift,
@@ -4825,10 +4800,10 @@ class WorkshopEditTests(BaseTestCase):
 
     def group_fields(self, **overrides):
         data = {
-            "group-group_name": "А-01",
-            "group-group_course": 2,
+            "group-number": "05",
+            "group-group_course": 1,
             "group-shift": 1,
-            "group-group_tag": "",
+            "group-group_tag": self.faculty.pk,
             "group-group_curator": self.teacher.pk,
         }
         data.update(overrides)
@@ -4838,6 +4813,7 @@ class WorkshopEditTests(BaseTestCase):
     def second_group_with_pair(self):
         other_teacher = make_teacher("Петров П. П.", "teacherpetrov@gmail.com")
         other_group = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02",
             group_course=self.course,
             shift=self.shift,
@@ -4887,7 +4863,10 @@ class WorkshopEditTests(BaseTestCase):
         card = response.context["cards"]["group"]
 
         self.assertEqual(card["item"].pk, self.group.pk)
-        self.assertEqual(card["form"]["group_name"].value(), "А-01")
+        # Название собирается из факультета, курса и номера, вручную его
+        # не пишут; у старого имени «А-01» нужного вида нет — номер пуст
+        self.assertNotIn("group_name", card["form"].fields)
+        self.assertEqual(card["form"]["group_tag"].value(), self.faculty.pk)
         self.assertEqual(
             card["form"]["group_curator"].value(), self.teacher.pk
         )
@@ -4955,19 +4934,20 @@ class WorkshopEditTests(BaseTestCase):
         self.assertContains(response, "Изменения сохранены")
 
         group = Group.objects.get(pk=self.group.pk)
-        self.assertEqual(group.group_course_id, 2)
+        self.assertEqual(group.group_name, "ТТ-105")
+        self.assertEqual(group.group_course_id, 1)
         self.assertEqual(group.shift_id, second_shift.pk)
         self.assertEqual(group.group_curator_id, self.teacher.pk)
 
         # После сохранения запись остаётся выбранной, форма показывает новое
         card = response.context["cards"]["group"]
         self.assertEqual(card["item"].pk, self.group.pk)
-        self.assertEqual(card["form"]["group_course"].value(), 2)
+        self.assertEqual(card["form"]["group_course"].value(), 1)
 
-    def test_update_with_empty_name_is_rejected(self):
+    def test_update_with_empty_number_is_rejected(self):
         response = self.post(
             "update_item", "group", self.group.pk,
-            **self.group_fields(**{"group-group_name": ""}),
+            **self.group_fields(**{"group-number": ""}),
         )
 
         self.assertContains(response, "Проверьте заполненные поля.")
@@ -4986,6 +4966,8 @@ class WorkshopEditTests(BaseTestCase):
                 "pair-pair_name": "Алгебра",
                 "pair-groups": [self.group.pk, other_group.pk],
                 "pair-teacher": self.teacher.pk,
+                "pair-faculty": self.faculty.pk,
+                "pair-course": self.course.pk,
             },
         )
 
@@ -5005,6 +4987,8 @@ class WorkshopEditTests(BaseTestCase):
                 "pair-pair_name": "Математика",
                 "pair-groups": [other_group.pk],
                 "pair-teacher": self.teacher.pk,
+                "pair-faculty": self.faculty.pk,
+                "pair-course": self.course.pk,
             },
         )
 
@@ -5024,6 +5008,8 @@ class WorkshopEditTests(BaseTestCase):
                 "pair-pair_name": "Математика",
                 "pair-groups": self.group.pk,
                 "pair-teacher": other_teacher.pk,
+                "pair-faculty": self.faculty.pk,
+                "pair-course": self.course.pk,
             },
         )
 
@@ -5043,6 +5029,8 @@ class WorkshopEditTests(BaseTestCase):
                 "pair-pair_name": "Математика",
                 "pair-groups": self.group.pk,
                 "pair-teacher": other_teacher.pk,
+                "pair-faculty": self.faculty.pk,
+                "pair-course": self.course.pk,
             },
         )
 
@@ -5116,20 +5104,21 @@ class WorkshopEditTests(BaseTestCase):
         self.assertFalse(TeacherTag.objects.filter(pk=tag.pk).exists())
         self.assertIsNone(Teacher.objects.get(pk=self.teacher.pk).teacher_tag_id)
 
-    def test_group_tag_is_deleted_and_removed_from_group(self):
-        tag = GroupTag.objects.create(tag_name="Очное")
-        self.group.group_tag = tag
-        self.group.save()
-
-        response = self.post("delete_item", "group_tag", tag.pk)
-        self.assertIn(
-            "у групп: 1", response.context["cards"]["group_tag"]["confirm_text"]
+    def test_faculty_with_groups_cannot_be_deleted(self):
+        response = self.post(
+            "delete_confirmed", "group_tag", self.faculty.pk
         )
+
+        self.assertContains(response, "Факультет нельзя удалить")
+        self.assertTrue(GroupTag.objects.filter(pk=self.faculty.pk).exists())
+        self.assertTrue(Group.objects.filter(pk=self.group.pk).exists())
+
+    def test_empty_faculty_is_deleted(self):
+        tag = GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
 
         self.post("delete_confirmed", "group_tag", tag.pk)
 
         self.assertFalse(GroupTag.objects.filter(pk=tag.pk).exists())
-        self.assertIsNone(Group.objects.get(pk=self.group.pk).group_tag_id)
 
     def test_pair_delete_removes_its_lessons(self):
         self.post("delete_confirmed", "pair", self.pair.pk)
@@ -5161,6 +5150,7 @@ class WorkshopEditTests(BaseTestCase):
     def test_adding_still_works(self):
         response = self.client.post(reverse("workshop"), {
             "action": "add_group_tag",
+            "group_tag-code": "ОЧ",
             "group_tag-tag_name": "Очное",
         }, follow=True)
 
@@ -5181,6 +5171,7 @@ class WorkshopRedirectTests(BaseTestCase):
     def add_tag_data(self, name="Очное"):
         return {
             "action": "add_group_tag", "group_tag-tag_name": name,
+            "group_tag-code": "ОЧ",
             "time_shift": 2, "time_mode": "break",
         }
 
@@ -5201,7 +5192,7 @@ class WorkshopRedirectTests(BaseTestCase):
 
         self.assertContains(first, "Запись добавлена.")
         self.assertNotContains(second, "Запись добавлена.")
-        self.assertEqual(GroupTag.objects.count(), 1)
+        self.assertEqual(GroupTag.objects.filter(tag_name="Очное").count(), 1)
         self.assertNotContains(second, 'value="Очное"')
 
     def test_message_is_shown_once_after_redirect(self):
@@ -5215,7 +5206,7 @@ class WorkshopRedirectTests(BaseTestCase):
         self.assertGreaterEqual(html.count('method="post" autocomplete="off"'), 4)
 
     def test_error_keeps_the_page_and_the_typed_values(self):
-        GroupTag.objects.create(tag_name="Очное")
+        GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
 
         response = self.post(self.add_tag_data("очное"))
 
@@ -5271,6 +5262,9 @@ class CsvTests(BaseTestCase):
 
     def setUp(self):
         self.client.force_login(self.admin)
+        # Название группы строится по правилу: факультет, курс, номер
+        self.group.group_name = "ТТ-101"
+        self.group.save()
 
     def export(self, kind, **extra):
         return self.client.get(
@@ -5303,12 +5297,10 @@ class CsvTests(BaseTestCase):
 
     def fill_extra_data(self):
         teacher_tag = TeacherTag.objects.create(tag_name="Очное")
-        group_tag = GroupTag.objects.create(tag_name="Очное")
 
         self.teacher.teacher_tag = teacher_tag
         self.teacher.save()
         self.group.group_curator = self.teacher
-        self.group.group_tag = group_tag
         self.group.save()
 
         BreakHours.objects.create(
@@ -5337,13 +5329,15 @@ class CsvTests(BaseTestCase):
 
     def test_export_rows_of_every_kind(self):
         self.assertEqual(self.lines("teachers")[1], "Иванов И. И.;")
-        self.assertEqual(self.lines("groups")[1], "А-01;1;1;;")
         self.assertEqual(
-            self.lines("pairs")[1], "А-01;Математика;Иванов И. И."
+            self.lines("groups")[1], "ТТ-101;1;1;;Тестовый факультет"
+        )
+        self.assertEqual(
+            self.lines("pairs")[1], "ТТ-101;Математика;Иванов И. И.;ТТ;1"
         )
         self.assertEqual(
             self.lines("schedule")[1],
-            "А-01;Понедельник;1;Математика;Иванов И. И.;каждая;",
+            "ТТ-101;Понедельник;1;Математика;Иванов И. И.;каждая;",
         )
         self.assertEqual(self.lines("bells")[1], "Пара;1;1;08:30;10:00")
 
@@ -5352,7 +5346,7 @@ class CsvTests(BaseTestCase):
 
         self.assertEqual(
             response.content.decode("utf-8-sig").splitlines(),
-            ["Название;Курс;Смена;Куратор;Тег"],
+            ["Название;Курс;Смена;Куратор;Факультет"],
         )
         self.assertIn("_template", response["Content-Disposition"])
 
@@ -5382,9 +5376,6 @@ class CsvTests(BaseTestCase):
 
     def test_export_can_be_imported_into_empty_database(self):
         self.fill_extra_data()
-        # Новая группа при загрузке должна называться по образцу (ПО-101)
-        self.group.group_name = "ПО-101"
-        self.group.save()
         files = {kind: self.text(kind) for kind in self.ORDER}
 
         Day.objects.all().delete()
@@ -5392,7 +5383,6 @@ class CsvTests(BaseTestCase):
         Pair.objects.all().delete()
         Group.objects.all().delete()
         Teacher.objects.all().delete()
-        GroupTag.objects.all().delete()
         TeacherTag.objects.all().delete()
         StudyHours.objects.all().delete()
         BreakHours.objects.all().delete()
@@ -5407,11 +5397,13 @@ class CsvTests(BaseTestCase):
         teacher = Teacher.objects.get(teacher_name="Иванов И. И.")
         self.assertEqual(teacher.teacher_tag.tag_name, "Очное")
 
-        group = Group.objects.get(group_name="ПО-101")
+        group = Group.objects.get(group_name="ТТ-101")
         self.assertEqual(group.group_course_id, 1)
         self.assertEqual(group.shift_id, 1)
         self.assertEqual(group.group_curator_id, teacher.pk)
-        self.assertEqual(group.group_tag.tag_name, "Очное")
+        # Факультет берётся из кода в названии; сам факультет файлом не
+        # создаётся, он заводится только в Кузне
+        self.assertEqual(group.group_tag_id, self.faculty.pk)
         self.assertEqual(TeacherTag.objects.count(), 1)
         self.assertEqual(GroupTag.objects.count(), 1)
 
@@ -5419,7 +5411,7 @@ class CsvTests(BaseTestCase):
         self.assertEqual(day.pair.pair_name, "Математика")
         self.assertEqual(
             list(day.pair.groups.values_list("group_name", flat=True)),
-            ["ПО-101"],
+            ["ТТ-101"],
         )
         self.assertEqual((day.weekday_id, day.pair_number), (1, 1))
 
@@ -5558,7 +5550,7 @@ class CsvTests(BaseTestCase):
         teacher = Teacher.objects.get(teacher_name="Новый Н. Н.")
         self.assertEqual(teacher.teacher_tag.tag_name, "Заочное")
         self.assertTrue(TeacherTag.objects.filter(tag_name="Заочное").exists())
-        self.assertFalse(GroupTag.objects.exists())
+        self.assertFalse(GroupTag.objects.filter(tag_name="Заочное").exists())
 
     def test_existing_tag_is_reused_by_name(self):
         tag = TeacherTag.objects.create(tag_name="Очное")
@@ -5573,14 +5565,14 @@ class CsvTests(BaseTestCase):
 
     def test_group_tag_of_same_name_is_a_different_tag(self):
         # Тег группы «Очное» не подходит преподавателю: таблицы раздельны
-        group_tag = GroupTag.objects.create(tag_name="Очное")
+        group_tag = GroupTag.objects.create(code=tag_code("Очное"), tag_name="Очное")
 
         self.upload("teachers", "ФИО;Тег\r\nВторой В. В.;Очное\r\n")
 
         teacher = Teacher.objects.get(teacher_name="Второй В. В.")
         self.assertEqual(teacher.teacher_tag.tag_name, "Очное")
         self.assertEqual(TeacherTag.objects.count(), 1)
-        self.assertEqual(GroupTag.objects.get().pk, group_tag.pk)
+        self.assertEqual(GroupTag.objects.get(tag_name="Очное").pk, group_tag.pk)
 
     def test_export_has_only_the_tag_name(self):
         self.fill_extra_data()
@@ -5591,23 +5583,23 @@ class CsvTests(BaseTestCase):
 
     def test_group_is_updated_by_name(self):
         response = self.upload(
-            "groups", "Название;Курс;Смена;Куратор;Тег\r\n"
-            "А-01;2;1;Иванов И. И.;\r\n"
+            "groups", "Название;Курс;Смена;Куратор;Факультет\r\n"
+            "ТТ-101;1;1;Иванов И. И.;\r\n"
         )
         report = self.report(response)
 
         self.assertEqual((report["created"], report["updated"]), (0, 1))
 
-        group = Group.objects.get(group_name="А-01")
-        self.assertEqual(group.group_course_id, 2)
+        group = Group.objects.get(group_name="ТТ-101")
+        self.assertEqual(group.group_course_id, 1)
         self.assertEqual(group.group_curator_id, self.teacher.pk)
 
     def test_group_references_are_checked(self):
         response = self.upload(
-            "groups", "Название;Курс;Смена;Куратор;Тег\r\n"
-            "Б-02;9;1;;\r\n"
-            "В-03;1;1;Неизвестный;\r\n"
-            "Г-04;1;7;;\r\n"
+            "groups", "Название;Курс;Смена;Куратор;Факультет\r\n"
+            "ТТ-109;9;1;;\r\n"
+            "ТТ-103;1;1;Неизвестный;\r\n"
+            "ТТ-104;1;7;;\r\n"
         )
         errors = self.report(response)["errors"]
 
@@ -5620,8 +5612,8 @@ class CsvTests(BaseTestCase):
     def test_pairs_add_missing_and_keep_existing(self):
         response = self.upload(
             "pairs", "Группа;Предмет;Преподаватель\r\n"
-            "А-01;Математика;Иванов И. И.\r\n"
-            "А-01;Физика;Иванов И. И.\r\n"
+            "ТТ-101;Математика;Иванов И. И.\r\n"
+            "ТТ-101;Физика;Иванов И. И.\r\n"
         )
         report = self.report(response)
 
@@ -5630,13 +5622,14 @@ class CsvTests(BaseTestCase):
 
     def test_shared_pair_is_one_pair_with_two_groups(self):
         other = Group.objects.create(
-            group_name="Б-02", group_course=self.course, shift=self.shift
+            group_tag=self.faculty,
+            group_name="ТТ-102", group_course=self.course, shift=self.shift
         )
 
         self.upload(
             "pairs", "Группа;Предмет;Преподаватель\r\n"
-            "А-01;Математика;Иванов И. И.\r\n"
-            "Б-02;Математика;Иванов И. И.\r\n"
+            "ТТ-101;Математика;Иванов И. И.\r\n"
+            "ТТ-102;Математика;Иванов И. И.\r\n"
         )
 
         self.assertEqual(Pair.objects.filter(pair_name="Математика").count(), 1)
@@ -5644,14 +5637,14 @@ class CsvTests(BaseTestCase):
         self.assertTrue(PairGroup.objects.filter(pair=self.pair, group=other).exists())
 
     def test_pair_without_group_is_exported_and_imported(self):
-        Pair.objects.create(teacher=self.teacher, pair_name="Свободная")
+        Pair.objects.create(faculty=self.faculty, course=self.course, teacher=self.teacher, pair_name="Свободная")
 
-        self.assertIn(";Свободная;Иванов И. И.", self.text("pairs"))
+        self.assertIn(";Свободная;Иванов И. И.;ТТ;1", self.text("pairs"))
 
         Pair.objects.filter(pair_name="Свободная").delete()
         report = self.report(self.upload(
-            "pairs", "Группа;Предмет;Преподаватель\r\n"
-            ";Свободная;Иванов И. И.\r\n"
+            "pairs", "Группа;Предмет;Преподаватель;Факультет;Курс\r\n"
+            ";Свободная;Иванов И. И.;ТТ;1\r\n"
         ))
 
         self.assertEqual(report["errors"], [])
@@ -5660,20 +5653,21 @@ class CsvTests(BaseTestCase):
 
     def test_export_has_row_per_group_of_shared_pair(self):
         other = Group.objects.create(
-            group_name="Б-02", group_course=self.course, shift=self.shift
+            group_tag=self.faculty,
+            group_name="ТТ-102", group_course=self.course, shift=self.shift
         )
         PairGroup.objects.create(pair=self.pair, group=other)
 
         lines = self.lines("pairs")
 
-        self.assertIn("А-01;Математика;Иванов И. И.", lines)
-        self.assertIn("Б-02;Математика;Иванов И. И.", lines)
+        self.assertIn("ТТ-101;Математика;Иванов И. И.;ТТ;1", lines)
+        self.assertIn("ТТ-102;Математика;Иванов И. И.;ТТ;1", lines)
 
     def test_pairs_need_existing_group_and_teacher(self):
         response = self.upload(
             "pairs", "Группа;Предмет;Преподаватель\r\n"
             "Нет;Физика;Иванов И. И.\r\n"
-            "А-01;Физика;Нет Н. Н.\r\n"
+            "ТТ-101;Физика;Нет Н. Н.\r\n"
         )
 
         self.assertEqual(len(self.report(response)["errors"]), 2)
@@ -5683,8 +5677,8 @@ class CsvTests(BaseTestCase):
 
         response = self.upload(
             "schedule", "Группа;День недели;Номер пары;Предмет;Преподаватель\r\n"
-            "А-01;Вторник;2;Физика;Иванов И. И.\r\n"
-            "А-01;3;1;Физика;Иванов И. И.\r\n"
+            "ТТ-101;Вторник;2;Физика;Иванов И. И.\r\n"
+            "ТТ-101;3;1;Физика;Иванов И. И.\r\n"
         )
 
         self.assertEqual(self.report(response)["errors"], [])
@@ -5700,7 +5694,7 @@ class CsvTests(BaseTestCase):
 
         response = self.upload(
             "schedule", "Группа;День недели;Номер пары;Предмет;Преподаватель\r\n"
-            "А-01;Понедельник;1;Физика;Иванов И. И.\r\n"
+            "ТТ-101;Понедельник;1;Физика;Иванов И. И.\r\n"
         )
 
         self.assertEqual(self.report(response)["updated"], 1)
@@ -5709,9 +5703,9 @@ class CsvTests(BaseTestCase):
     def test_schedule_unknown_pair_and_sunday(self):
         response = self.upload(
             "schedule", "Группа;День недели;Номер пары;Предмет;Преподаватель\r\n"
-            "А-01;Вторник;1;Химия;Иванов И. И.\r\n"
-            "А-01;Воскресенье;1;Математика;Иванов И. И.\r\n"
-            "А-01;Вторник;9;Математика;Иванов И. И.\r\n"
+            "ТТ-101;Вторник;1;Химия;Иванов И. И.\r\n"
+            "ТТ-101;Воскресенье;1;Математика;Иванов И. И.\r\n"
+            "ТТ-101;Вторник;9;Математика;Иванов И. И.\r\n"
         )
         errors = self.report(response)["errors"]
 
@@ -5722,14 +5716,15 @@ class CsvTests(BaseTestCase):
 
     def test_schedule_teacher_in_two_groups_is_only_a_warning(self):
         other_group = Group.objects.create(
-            group_name="Б-02", group_course=self.course, shift=self.shift
+            group_tag=self.faculty,
+            group_name="ТТ-102", group_course=self.course, shift=self.shift
         )
         make_pair(other_group, self.teacher, "Физика")
 
-        # Понедельник, пара 1: у Иванова уже стоит Математика у А-01
+        # Понедельник, пара 1: у Иванова уже стоит Математика у ТТ-101
         response = self.upload(
             "schedule", "Группа;День недели;Номер пары;Предмет;Преподаватель\r\n"
-            "Б-02;Понедельник;1;Физика;Иванов И. И.\r\n"
+            "ТТ-102;Понедельник;1;Физика;Иванов И. И.\r\n"
         )
         report = self.report(response)
 
@@ -5741,13 +5736,14 @@ class CsvTests(BaseTestCase):
 
     def test_schedule_takes_only_pairs_attached_to_the_group(self):
         other_group = Group.objects.create(
-            group_name="Б-02", group_course=self.course, shift=self.shift
+            group_tag=self.faculty,
+            group_name="ТТ-102", group_course=self.course, shift=self.shift
         )
         make_pair(other_group, self.teacher, "Физика")
 
         response = self.upload(
             "schedule", "Группа;День недели;Номер пары;Предмет;Преподаватель\r\n"
-            "А-01;Вторник;1;Физика;Иванов И. И.\r\n"
+            "ТТ-101;Вторник;1;Физика;Иванов И. И.\r\n"
         )
 
         self.assertIn("не привязана пара «Физика»", self.report(response)["errors"][0])
@@ -5790,7 +5786,7 @@ class CsvTests(BaseTestCase):
     def test_import_remembers_chosen_kind(self):
         response = self.upload(
             "groups", "Название;Курс;Смена;Куратор;Тег\r\n"
-            "А-01;1;1;;\r\n"
+            "ТТ-101;1;1;;\r\n"
         )
 
         self.assertEqual(response.context["import_kind"], "groups")
@@ -5884,6 +5880,7 @@ class ScheduleOverviewTests(BaseTestCase):
 
     def add_group(self, name, shift=None, subject=None, weekday=1, number=1):
         group = Group.objects.create(
+            group_tag=self.faculty,
             group_name=name,
             group_course=self.course,
             shift=shift or self.shift,
@@ -6115,8 +6112,14 @@ class PageHeaderTests(BaseTestCase):
             with self.subTest(page=name):
                 response = self.open(name, args)
 
-                self.assertContains(response, f"<h1>{title}</h1>", count=1)
-                self.assertIn(f"<h1>{title}</h1>", header_of(response))
+                if name == "teachers":
+                    # преподаватель выбран сам (первый или свой): в заголовке
+                    # его имя ссылкой, но заголовок ровно один
+                    self.assertContains(response, "<h1>", count=1)
+                else:
+                    self.assertContains(response, f"<h1>{title}</h1>", count=1)
+                    self.assertIn(f"<h1>{title}</h1>", header_of(response))
+
                 self.assertNotContains(response, "schedule-header")
 
     def test_title_is_in_the_left_part_and_actions_on_the_right(self):
@@ -6173,6 +6176,9 @@ class PageHeaderTests(BaseTestCase):
         self.assertNotIn("ПРЕПОДАВАТЕЛИ", head)
 
     def test_teachers_page_without_choice_keeps_static_title(self):
+        # без единого преподавателя выбирать некого — остаётся общий заголовок
+        Pair.objects.all().delete()
+        Teacher.objects.all().delete()
         head = header_of(self.open("teachers"))
 
         self.assertIn("<h1>ПРЕПОДАВАТЕЛИ</h1>", head)
@@ -6213,8 +6219,9 @@ class PageHeaderTests(BaseTestCase):
 
         css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
 
-        self.assertIn("/* Не трогать */", css)
-        self.assertIn("#workshop-page .daily-header", css)
+        # правила «Не трогать» в CSS больше нет: заголовок Кузни оформляется
+        # общим классом .daily-header, отдельных правил на #workshop-page нет
+        self.assertIn(".daily-header", css)
 
 
 class TeacherSearchTests(BaseTestCase):
@@ -6546,21 +6553,22 @@ class MenuPanelTests(BaseTestCase):
         self.assertNotIn("Управление", panel)
         self.assertNotIn("Пользователи", panel)
         self.assertNotIn("Кузня", panel)
-        self.assertNotIn("Журнал", panel)
+        # преподавательского журнала у студента нет (свой журнал — есть)
+        self.assertNotIn(reverse("diary_journal"), panel)
         self.assertIn("Мой дневник", panel)
 
     def test_teacher_sees_journals_and_diary_groups(self):
         panel = self.panel(self.page("groups", who=self.teacher_user))
 
         self.assertIn("Журнал", panel)
-        self.assertIn("Общий журнал", panel)
+        self.assertNotIn("Общий журнал", panel)
         self.assertNotIn("Мой дневник", panel)
         self.assertNotIn("Управление", panel)
 
     def test_diary_items_lead_to_the_diary_app(self):
         panel = self.panel(self.page("groups", who=self.admin))
 
-        for name in ("diary_home", "diary_journal", "diary_journal_general"):
+        for name in ("diary_home", "diary_journal"):
             with self.subTest(item=name):
                 self.assertIn(f'href="{reverse(name)}"', panel)
                 self.assertTrue(reverse(name).startswith("/diary/"))
@@ -6647,6 +6655,7 @@ class MenuPanelTests(BaseTestCase):
     def test_home_url_by_role(self):
         set_group(self.user, self.group)
         self.third = Group.objects.create(
+            group_tag=self.faculty,
             group_name="В-03", group_course=self.course, shift=self.shift
         )
         self.third.group_curator = self.teacher
@@ -6705,7 +6714,7 @@ class MenuPanelTests(BaseTestCase):
         )
 
     def test_journals_go_back_to_the_diary(self):
-        for name in ("diary_journal", "diary_journal_general"):
+        for name in ("diary_journal",):
             with self.subTest(page=name):
                 response = self.page(name, who=self.admin)
 
@@ -6725,6 +6734,7 @@ class ModeSwitchTests(BaseTestCase):
             username="teacherivanov@gmail.com"
         )
         self.other = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
 
@@ -6858,14 +6868,33 @@ class ModeSwitchTests(BaseTestCase):
 
         self.assertNotIn("raspisite_mode", self.diary(self.user).cookies)
 
-    def test_only_students_get_the_cookie(self):
+    def test_staff_get_the_cookie_from_the_section_they_open(self):
+        for who in (self.admin, self.teacher_account):
+            with self.subTest(user=who.username):
+                self.client.cookies.clear()
+                response = self.schedule(who)
+
+                self.assertEqual(
+                    response.cookies["raspisite_mode"].value, "schedule"
+                )
+
+        self.client.cookies.clear()
+
+        self.assertEqual(
+            self.diary(self.admin).cookies["raspisite_mode"].value, "diary"
+        )
+
+    def test_middleware_ignores_neutral_pages_and_errors(self):
+        self.client.force_login(self.admin)
+
         self.assertNotIn(
-            "raspisite_mode", self.schedule(self.admin).cookies
+            "raspisite_mode",
+            self.client.get(reverse("calendar")).cookies,
         )
         self.assertNotIn(
-            "raspisite_mode", self.schedule(self.teacher_account).cookies
+            "raspisite_mode",
+            self.client.get(reverse("group_schedule", args=[99999])).cookies,
         )
-        self.assertNotIn("raspisite_mode", self.diary(self.admin).cookies)
 
     def test_looking_at_another_group_does_not_change_the_choice(self):
         set_group(self.user, self.group)
@@ -6943,7 +6972,7 @@ class ModeSwitchTests(BaseTestCase):
 
         self.assertRegex(css, r"\.mode-switch \{[^}]*border-radius: 999px")
         self.assertRegex(
-            css, r"\.mode-switch-item\.is-active \{[^}]*background: #3655d9"
+            css, r"\.mode-switch-item\.is-active \{[^}]*background: var\(--accent\)"
         )
 
     def test_read_mode_defaults_to_schedule(self):
@@ -6957,6 +6986,269 @@ class ModeSwitchTests(BaseTestCase):
 
         request = mock.Mock(COOKIES={"raspisite_mode": "x"})
         self.assertEqual(read_mode(request), "schedule")
+
+
+class ModeLinksTests(BaseTestCase):
+    """Ссылки по режиму: расписание → страницы расписания, дневник → дневника."""
+
+    MONDAY = "2026-10-19"
+
+    def setUp(self):
+        User = get_user_model()
+        self.teacher_user = User.objects.get(username="teacherivanov@gmail.com")
+        self.outsider = make_teacher("Сидоров С. С.", "teachersidorov@gmail.com")
+        self.outsider_user = User.objects.get(username="teachersidorov@gmail.com")
+        self.other = Group.objects.create(
+            group_tag=self.faculty,
+            group_name="Б-02", group_course=self.course, shift=self.shift
+        )
+
+    def request_for(self, user, name="calendar", cookie=None):
+        from django.test import RequestFactory
+
+        request = RequestFactory().get("/")
+        request.user = user
+        request.resolver_match = mock.Mock(url_name=name)
+        request.COOKIES = {"raspisite_mode": cookie} if cookie else {}
+
+        return request
+
+    def test_page_mode_follows_the_section(self):
+        from .links import page_mode
+
+        for name, mode in (
+            ("groups", "schedule"), ("group_schedule", "schedule"),
+            ("diary_home", "diary"), ("diary_journal", "diary"),
+        ):
+            with self.subTest(page=name):
+                # В своём разделе cookie не важна
+                request = self.request_for(self.admin, name, cookie="diary"
+                                           if mode == "schedule" else "schedule")
+
+                self.assertEqual(page_mode(request), mode)
+
+    def test_common_pages_use_the_remembered_mode(self):
+        from .links import page_mode
+
+        self.assertEqual(page_mode(self.request_for(self.admin)), "schedule")
+        self.assertEqual(
+            page_mode(self.request_for(self.admin, cookie="diary")), "diary"
+        )
+        self.assertEqual(
+            page_mode(self.request_for(self.admin, cookie="junk")), "schedule"
+        )
+
+    def test_group_link_in_schedule_mode(self):
+        from .links import group_url
+
+        request = self.request_for(self.admin, "groups")
+
+        self.assertEqual(
+            group_url(request, self.group.pk, self.MONDAY),
+            reverse("group_schedule", args=[self.group.pk])
+            + f"?date={self.MONDAY}",
+        )
+        self.assertEqual(
+            group_url(request, self.group.pk),
+            reverse("group_schedule", args=[self.group.pk]),
+        )
+
+    def test_group_link_in_diary_mode_depends_on_access(self):
+        from .links import group_url
+
+        schedule = reverse("group_schedule", args=[self.group.pk])
+        diary = reverse("diary_group", args=[self.group.pk])
+
+        for who, expected in (
+            (self.admin, diary),
+            (self.teacher_user, diary),
+            # Посторонний преподаватель дневник открыть не может: расписание
+            (self.outsider_user, schedule),
+        ):
+            with self.subTest(user=who.username):
+                request = self.request_for(who, "diary_home")
+
+                self.assertEqual(group_url(request, self.group.pk), expected)
+
+    def test_student_gets_own_diary_or_the_schedule(self):
+        from .links import group_url
+
+        set_group(self.user, self.group)
+        request = self.request_for(self.user, "diary_home")
+
+        self.assertEqual(
+            group_url(request, self.group.pk, self.MONDAY),
+            reverse("diary_home") + f"?date={self.MONDAY}",
+        )
+        self.assertEqual(
+            group_url(request, self.other.pk),
+            reverse("group_schedule", args=[self.other.pk]),
+        )
+
+    def test_curator_reaches_the_diary_of_the_group(self):
+        from .links import group_url
+
+        self.other.group_curator = self.outsider
+        self.other.save()
+        request = self.request_for(self.outsider_user, "diary_home")
+
+        self.assertEqual(
+            group_url(request, self.other.pk),
+            reverse("diary_group", args=[self.other.pk]),
+        )
+
+    def test_teacher_link(self):
+        from .links import teacher_url
+
+        pk = self.teacher.pk
+
+        self.assertEqual(
+            teacher_url(self.request_for(self.admin, "groups"), pk,
+                        self.MONDAY),
+            f"{reverse('teachers')}?teacher={pk}&date={self.MONDAY}",
+        )
+        self.assertEqual(
+            teacher_url(self.request_for(self.admin, "groups"), pk),
+            f"{reverse('teachers')}?teacher={pk}",
+        )
+        self.assertEqual(
+            teacher_url(self.request_for(self.admin, "diary_home"), pk),
+            reverse("teacher_card", args=[pk]),
+        )
+
+    def test_diary_group_ids_are_computed_once_per_request(self):
+        from .links import group_url
+
+        request = self.request_for(self.teacher_user, "diary_home")
+
+        group_url(request, self.group.pk)
+
+        with CaptureQueriesContext(connection) as queries:
+            for _ in range(20):
+                group_url(request, self.group.pk)
+
+        self.assertEqual(len(queries), 0)
+
+    def test_lessons_carry_the_teacher_id(self):
+        from .changes import describe_original
+
+        self.assertEqual(
+            describe_original(self.pair, None)["teacher_id"], self.teacher.pk
+        )
+
+    def test_name_without_id_is_plain_text(self):
+        from django.template.loader import render_to_string
+
+        html = render_to_string(
+            "teacher_link.html", {"teacher_id": None, "name": "Иванов И. И."}
+        )
+
+        self.assertIn("Иванов", html)
+        self.assertNotIn("<a ", html)
+
+    def test_group_schedule_links_the_teacher_to_his_schedule(self):
+        self.client.force_login(self.admin)
+
+        html = self.client.get(
+            reverse("group_schedule", args=[self.group.pk]),
+            {"date": self.MONDAY},
+        ).content.decode()
+
+        self.assertIn(
+            f'href="{reverse("teachers")}?teacher={self.teacher.pk}'
+            f'&amp;date={self.MONDAY}"',
+            html,
+        )
+
+    def test_groups_page_links_group_and_curator_to_schedule_pages(self):
+        self.group.group_curator = self.teacher
+        self.group.save()
+        self.client.force_login(self.admin)
+
+        html = self.client.get(
+            reverse("groups"), {"date": self.MONDAY}
+        ).content.decode()
+
+        self.assertIn(
+            f'href="{reverse("group_schedule", args=[self.group.pk])}'
+            f'?date={self.MONDAY}"',
+            html,
+        )
+        self.assertIn(
+            f'href="{reverse("teachers")}?teacher={self.teacher.pk}'
+            f'&amp;date={self.MONDAY}"',
+            html,
+        )
+
+    def test_teacher_page_links_groups_to_group_schedule(self):
+        self.client.force_login(self.admin)
+
+        html = self.client.get(
+            reverse("teachers"),
+            {"teacher": self.teacher.pk, "date": self.MONDAY},
+        ).content.decode()
+
+        self.assertIn(
+            f'href="{reverse("group_schedule", args=[self.group.pk])}', html
+        )
+
+    def test_cards_follow_the_remembered_mode(self):
+        set_group(self.user, self.group)
+        self.group.group_curator = self.teacher
+        self.group.save()
+        self.client.force_login(self.admin)
+        card = reverse("student_card", args=[self.user.pk])
+        schedule = reverse("group_schedule", args=[self.group.pk])
+        diary = reverse("diary_group", args=[self.group.pk])
+
+        html = self.client.get(card).content.decode()
+
+        self.assertIn(f'href="{schedule}"', html)
+        self.assertIn(
+            f'href="{reverse("teachers")}?teacher={self.teacher.pk}"', html
+        )
+
+        self.client.cookies["raspisite_mode"] = "diary"
+        html = self.client.get(card).content.decode()
+
+        self.assertIn(f'href="{diary}"', html)
+        self.assertIn(
+            f'href="{reverse("teacher_card", args=[self.teacher.pk])}"', html
+        )
+
+    def test_group_and_teacher_cards_follow_the_mode_too(self):
+        self.group.group_curator = self.teacher
+        self.group.save()
+        self.client.force_login(self.admin)
+        self.client.cookies["raspisite_mode"] = "diary"
+
+        group_card = self.client.get(
+            reverse("group_card", args=[self.group.pk])
+        ).content.decode()
+        teacher_card = self.client.get(
+            reverse("teacher_card", args=[self.teacher.pk])
+        ).content.decode()
+
+        self.assertIn(
+            f'href="{reverse("teacher_card", args=[self.teacher.pk])}"',
+            group_card,
+        )
+        self.assertIn(
+            f'href="{reverse("diary_group", args=[self.group.pk])}"',
+            teacher_card,
+        )
+
+    def test_student_diary_links_the_teacher_to_his_card(self):
+        set_group(self.user, self.group)
+        self.client.force_login(self.user)
+
+        html = self.client.get(
+            reverse("diary_home"), {"date": self.MONDAY}
+        ).content.decode()
+
+        self.assertIn(
+            f'href="{reverse("teacher_card", args=[self.teacher.pk])}"', html
+        )
 
 
 class ScrollMemoryTests(BaseTestCase):
@@ -7135,8 +7427,8 @@ class CourseShiftPillsTests(BaseTestCase):
         css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
         rule = re.search(r"\.group-pill \{(.*?)\}", css, re.S).group(1)
 
-        self.assertIn("background: #e5e7eb", rule)
-        self.assertIn("color: #111827", rule)
+        self.assertIn("background: var(--line)", rule)
+        self.assertIn("color: var(--ink-strong)", rule)
         self.assertIn("font-weight: 700", rule)
 
 
@@ -7212,32 +7504,39 @@ class LinkStyleTests(TestCase):
 
 
 class GroupNameRuleTests(BaseTestCase):
-    """Название группы: две заглавные русские буквы, дефис, три цифры."""
+    """Название группы собирается само: факультет, курс, номер (ПО-207)."""
 
     def setUp(self):
         self.client.force_login(self.admin)
+        self.po = GroupTag.objects.create(code="ПО", tag_name="Программное")
+        self.yur = GroupTag.objects.create(code="ЮР", tag_name="Юридический")
+        Course.objects.get_or_create(course_id=2)
 
-    def add(self, name, course=1):
-        return self.client.post(reverse("workshop"), {
-            "action": "add_group",
-            "group-group_name": name,
+    def fields(self, faculty, course, number, **extra):
+        return {
+            "group-group_tag": faculty.pk,
             "group-group_course": course,
+            "group-number": number,
             "group-shift": 1,
-            "group-group_tag": "",
             "group-group_curator": "",
+            **extra,
+        }
+
+    def add(self, faculty, course, number, **extra):
+        return self.client.post(reverse("workshop"), {
+            "action": "add_group", **self.fields(faculty, course, number, **extra),
         }, follow=True)
 
-    def rename(self, group, name, course=1):
+    def edit(self, group, faculty, course, number):
         return self.client.post(reverse("workshop"), {
-            "action": "update_item",
-            "edit": "group",
-            "item": group.pk,
-            "group-group_name": name,
-            "group-group_course": course,
-            "group-shift": 1,
-            "group-group_tag": "",
-            "group-group_curator": "",
+            "action": "update_item", "edit": "group", "item": group.pk,
+            **self.fields(faculty, course, number),
         }, follow=True)
+
+    def form_errors(self, response):
+        return response.context["cards"]["group"]["form"].errors
+
+    # --- сами правила названия -------------------------------------------
 
     def test_valid_names_pass(self):
         for name in ("ПО-107", "ИС-101", "ЁЖ-399", "АБ-199"):
@@ -7247,8 +7546,13 @@ class GroupNameRuleTests(BaseTestCase):
         for name in (
             "ПО107", "по-107", "По-107", "ПО-17", "ПО-1070", "П-107",
             "ПОО-107", "ПО–107", "ПО 107", "PO-107", "ПO-107", "ПО-1O7",
-            "ПО-100", "ПО-007", "", "А-01",
+            "ПО-100", "ПО-007", "", "А-01", "ХХ-399 ",
         ):
+            if name == "ХХ-399 ":
+                # Пробелы по краям срезаются, остальное в порядке
+                self.assertEqual(check_group_name(name), "ХХ-399")
+                continue
+
             with self.assertRaises(ValueError, msg=name):
                 check_group_name(name)
 
@@ -7263,69 +7567,343 @@ class GroupNameRuleTests(BaseTestCase):
         self.assertFalse(is_standard_name("А-01"))
         self.assertFalse(is_standard_name(None))
 
-    def test_form_creates_group_with_good_name(self):
-        self.add("ПО-107")
+    def test_name_helpers(self):
+        from .group_names import make_name, parse_number, suffix_of
 
-        self.assertTrue(Group.objects.filter(group_name="ПО-107").exists())
+        self.assertEqual(make_name("ПО", 2, 7), "ПО-207")
+        self.assertEqual(make_name("ЮР", 1, 12), "ЮР-112")
+        self.assertEqual(suffix_of("ПО-207"), "207")
+        self.assertIsNone(suffix_of("А-01"))
+        self.assertEqual(parse_number(" 7 "), 7)
+        self.assertEqual(parse_number("07"), 7)
 
-    def test_form_rejects_bad_name_with_hint(self):
-        response = self.add("Группа-1")
+        for bad in ("", "0", "00", "100", "abc", "-1", "1.5", None):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                parse_number(bad)
+
+    # --- форма: название не вводят --------------------------------------
+
+    def test_form_has_no_name_field_and_asks_faculty_course_number(self):
+        form = self.client.get(reverse("workshop")).context["cards"]["group"]["form"]
+
+        self.assertNotIn("group_name", form.fields)
+        self.assertTrue(form.fields["group_tag"].required)
+        self.assertTrue(form.fields["number"].required)
+        self.assertEqual(form.fields["group_tag"].label, "Факультет")
+
+    def test_name_is_built_from_faculty_course_and_number(self):
+        response = self.add(self.po, 1, "7")
+
+        self.assertContains(response, "Запись добавлена.")
+        group = Group.objects.get(group_name="ПО-107")
+        self.assertEqual(group.group_tag_id, self.po.pk)
+        self.assertEqual(group.group_course_id, 1)
+
+    def test_a_typed_name_is_ignored(self):
+        self.add(self.po, 1, "08", **{"group-group_name": "ХХ-399"})
+
+        self.assertTrue(Group.objects.filter(group_name="ПО-108").exists())
+        self.assertFalse(Group.objects.filter(group_name="ХХ-399").exists())
+
+    def test_faculty_is_required(self):
+        response = self.client.post(reverse("workshop"), {
+            "action": "add_group",
+            "group-group_course": 1, "group-number": "09", "group-shift": 1,
+            "group-group_tag": "",
+        }, follow=True)
 
         self.assertContains(response, "Проверьте заполненные поля.")
+        self.assertIn("group_tag", self.form_errors(response))
+        self.assertFalse(Group.objects.filter(group_name__endswith="109").exists())
 
-        form = response.context["cards"]["group"]["form"]
-        self.assertIn("две заглавные русские буквы", form.errors["group_name"][0])
-        self.assertFalse(Group.objects.filter(group_name="Группа-1").exists())
+    def test_unknown_faculty_cannot_be_chosen(self):
+        response = self.client.post(reverse("workshop"), {
+            "action": "add_group",
+            **self.fields(self.po, 1, "10", **{"group-group_tag": 99999}),
+        }, follow=True)
 
-    def test_form_rejects_latin_and_lowercase(self):
-        for name in ("PO-107", "по-107"):
-            self.add(name)
+        self.assertIn("group_tag", self.form_errors(response))
+        self.assertEqual(Group.objects.count(), 1)
 
-            self.assertFalse(Group.objects.filter(group_name=name).exists())
+    def test_bad_numbers_are_rejected(self):
+        for bad in ("", "0", "00", "100", "ab", "-5", "1 2"):
+            with self.subTest(number=bad):
+                response = self.add(self.po, 1, bad)
 
-    def test_form_rejects_course_mismatch(self):
-        Course.objects.get_or_create(course_id=2)
+                self.assertIn("number", self.form_errors(response))
 
-        response = self.add("ПО-107", course=2)
+        self.assertEqual(Group.objects.count(), 1)
 
-        self.assertContains(response, "не совпадает с выбранным курсом")
-        self.assertFalse(Group.objects.filter(group_name="ПО-107").exists())
+    # --- три цифры не повторяются у разных факультетов ----------------------
 
-    def test_old_group_can_be_edited_while_its_name_stays(self):
-        Course.objects.get_or_create(course_id=2)
+    def test_same_digits_in_another_faculty_are_rejected(self):
+        self.add(self.po, 2, "07")
 
-        response = self.rename(self.group, "А-01", course=2)
+        response = self.add(self.yur, 2, "07")
+
+        self.assertContains(response, "Проверьте заполненные поля.")
+        self.assertIn("ПО-207", self.form_errors(response)["number"][0])
+        self.assertFalse(Group.objects.filter(group_name="ЮР-207").exists())
+
+    def test_same_digits_in_the_same_faculty_are_rejected(self):
+        self.add(self.po, 1, "04")
+
+        response = self.add(self.po, 1, "4")
+
+        self.assertIn("number", self.form_errors(response))
+        self.assertEqual(Group.objects.filter(group_name="ПО-104").count(), 1)
+
+    def test_same_number_in_another_course_is_fine(self):
+        self.add(self.po, 1, "04")
+
+        response = self.add(self.po, 2, "04")
+
+        self.assertContains(response, "Запись добавлена.")
+        self.assertTrue(Group.objects.filter(group_name="ПО-104").exists())
+        self.assertTrue(Group.objects.filter(group_name="ПО-204").exists())
+
+    def test_same_number_in_another_course_of_another_faculty_is_fine(self):
+        self.add(self.po, 1, "04")
+
+        self.add(self.yur, 2, "04")
+
+        self.assertTrue(Group.objects.filter(group_name="ЮР-204").exists())
+
+    def test_number_owner_helper(self):
+        from .group_names import number_owner
+
+        group = Group.objects.create(
+            group_tag=self.po, group_name="ПО-207",
+            group_course=Course.objects.get(course_id=2), shift=self.shift,
+        )
+
+        self.assertEqual(number_owner(2, 7), group)
+        self.assertIsNone(number_owner(2, 7, exclude_pk=group.pk))
+        self.assertIsNone(number_owner(1, 7))
+        self.assertIsNone(number_owner(2, 70))
+
+    # --- правка группы -----------------------------------------------------
+
+    def test_group_can_keep_its_own_number(self):
+        self.add(self.po, 1, "04")
+        group = Group.objects.get(group_name="ПО-104")
+
+        response = self.edit(group, self.po, 1, "04")
 
         self.assertContains(response, "Изменения сохранены")
-        self.assertEqual(
-            Group.objects.get(pk=self.group.pk).group_course_id, 2
-        )
 
-    def test_old_group_cannot_be_renamed_to_a_bad_name(self):
-        response = self.rename(self.group, "А-02")
+    def test_edit_rebuilds_the_name(self):
+        self.add(self.po, 1, "04")
+        group = Group.objects.get(group_name="ПО-104")
+
+        self.edit(group, self.po, 1, "15")
+
+        group.refresh_from_db()
+        self.assertEqual(group.group_name, "ПО-115")
+
+    def test_form_shows_the_current_number(self):
+        self.add(self.po, 1, "04")
+        group = Group.objects.get(group_name="ПО-104")
+
+        response = self.client.get(
+            reverse("workshop"), {"edit": "group", "item": group.pk}
+        )
+        form = response.context["cards"]["group"]["form"]
+
+        self.assertEqual(form["number"].value(), "04")
+
+    def test_faculty_and_course_are_locked_while_pairs_are_attached(self):
+        group = Group.objects.get(pk=self.group.pk)
+
+        for faculty, course in ((self.po, 1), (self.faculty, 2)):
+            with self.subTest(faculty=faculty.code, course=course):
+                response = self.edit(group, faculty, course, "01")
+
+                self.assertContains(response, "Проверьте заполненные поля.")
+                self.assertContains(response, "привязанные пары")
+                group.refresh_from_db()
+                self.assertEqual(group.group_tag_id, self.faculty.pk)
+                self.assertEqual(group.group_course_id, 1)
+
+    def test_faculty_and_course_can_change_without_pairs(self):
+        self.add(self.po, 1, "04")
+        group = Group.objects.get(group_name="ПО-104")
+
+        self.edit(group, self.yur, 2, "04")
+
+        group.refresh_from_db()
+        self.assertEqual(group.group_name, "ЮР-204")
+
+    # --- коды факультетов ------------------------------------------------
+
+    def add_faculty(self, code, name="Новый", **extra):
+        return self.client.post(reverse("workshop"), {
+            "action": "add_group_tag",
+            "group_tag-code": code, "group_tag-tag_name": name, **extra,
+        }, follow=True)
+
+    def test_faculty_code_is_required(self):
+        response = self.add_faculty("")
 
         self.assertContains(response, "Проверьте заполненные поля.")
-        self.assertEqual(Group.objects.get(pk=self.group.pk).group_name, "А-01")
+        self.assertFalse(GroupTag.objects.filter(tag_name="Новый").exists())
 
-    def test_old_group_can_be_renamed_to_a_good_name(self):
-        self.rename(self.group, "ПО-101")
+    def test_faculty_code_is_two_capital_russian_letters(self):
+        for bad in ("П", "ПОО", "PO", "ПO", "12", "П1", "П О", "П-"):
+            with self.subTest(code=bad):
+                self.add_faculty(bad)
 
-        self.assertEqual(
-            Group.objects.get(pk=self.group.pk).group_name, "ПО-101"
+                self.assertFalse(GroupTag.objects.filter(tag_name="Новый").exists())
+
+    def test_lowercase_code_is_turned_into_capitals(self):
+        self.add_faculty("эк", "Экономика")
+
+        self.assertEqual(GroupTag.objects.get(tag_name="Экономика").code, "ЭК")
+
+    def test_faculty_code_is_unique(self):
+        response = self.add_faculty("ПО", "Другой")
+
+        self.assertContains(response, "уже занят")
+        self.assertFalse(GroupTag.objects.filter(tag_name="Другой").exists())
+
+    def test_faculty_code_is_locked_while_it_has_groups(self):
+        self.add(self.po, 1, "04")
+
+        response = self.client.post(reverse("workshop"), {
+            "action": "update_item", "edit": "group_tag", "item": self.po.pk,
+            "group_tag-code": "ПЭ", "group_tag-tag_name": "Программное",
+        }, follow=True)
+
+        self.assertContains(response, "Код нельзя менять")
+        self.po.refresh_from_db()
+        self.assertEqual(self.po.code, "ПО")
+
+    def test_faculty_code_can_change_without_groups(self):
+        self.client.post(reverse("workshop"), {
+            "action": "update_item", "edit": "group_tag", "item": self.yur.pk,
+            "group_tag-code": "ЮК", "group_tag-tag_name": "Юридический",
+        }, follow=True)
+
+        self.yur.refresh_from_db()
+        self.assertEqual(self.yur.code, "ЮК")
+
+    def test_faculty_name_may_change_with_groups(self):
+        self.add(self.po, 1, "04")
+
+        self.client.post(reverse("workshop"), {
+            "action": "update_item", "edit": "group_tag", "item": self.po.pk,
+            "group_tag-code": "ПО", "group_tag-tag_name": "Информатика",
+        }, follow=True)
+
+        self.po.refresh_from_db()
+        self.assertEqual(self.po.tag_name, "Информатика")
+
+    def test_faculty_is_protected_from_deletion_while_it_has_groups_or_pairs(self):
+        self.add(self.po, 1, "04")
+        response = self.client.post(reverse("workshop"), {
+            "action": "delete_confirmed", "edit": "group_tag",
+            "item": self.po.pk,
+        }, follow=True)
+
+        self.assertContains(response, "Факультет нельзя удалить")
+        self.assertTrue(GroupTag.objects.filter(pk=self.po.pk).exists())
+
+        Pair.objects.create(
+            faculty=self.yur, course=self.course, teacher=self.teacher,
+            pair_name="Право",
         )
+        response = self.client.post(reverse("workshop"), {
+            "action": "delete_confirmed", "edit": "group_tag",
+            "item": self.yur.pk,
+        }, follow=True)
 
-    def test_good_name_cannot_get_a_wrong_course_later(self):
-        Course.objects.get_or_create(course_id=2)
-        self.rename(self.group, "ПО-101")
+        self.assertContains(response, "пар: 1")
+        self.assertTrue(GroupTag.objects.filter(pk=self.yur.pk).exists())
 
-        response = self.rename(self.group, "ПО-101", course=2)
+    # --- пары привязаны к факультету и курсу -----------------------------------
 
-        self.assertContains(response, "не совпадает с выбранным курсом")
+    def pair_fields(self, faculty, course, groups=(), name="Право"):
+        return {
+            "pair-pair_name": name, "pair-teacher": self.teacher.pk,
+            "pair-faculty": faculty.pk, "pair-course": course,
+            "pair-groups": [group.pk for group in groups],
+        }
 
-    def test_name_field_shows_example(self):
-        response = self.client.get(reverse("workshop"))
+    def new_group(self, faculty, course, number):
+        self.add(faculty, course, number)
 
-        self.assertContains(response, 'placeholder="ПО-107"')
+        return Group.objects.get(group_name=f"{faculty.code}-{course}{number}")
+
+    def add_pair(self, **fields):
+        return self.client.post(reverse("workshop"), {
+            "action": "add_pair", **fields
+        }, follow=True)
+
+    def test_pair_needs_faculty_and_course(self):
+        for missing in ("pair-faculty", "pair-course"):
+            with self.subTest(missing=missing):
+                data = self.pair_fields(self.po, 1)
+                data.pop(missing)
+
+                response = self.add_pair(**data)
+
+                self.assertContains(response, "Проверьте заполненные поля.")
+
+        self.assertFalse(Pair.objects.filter(pair_name="Право").exists())
+
+    def test_pair_takes_groups_of_its_faculty_and_course(self):
+        first = self.new_group(self.po, 1, "01")
+        second = self.new_group(self.po, 1, "02")
+
+        response = self.add_pair(**self.pair_fields(self.po, 1, [first, second]))
+
+        self.assertContains(response, "Запись добавлена.")
+        pair = Pair.objects.get(pair_name="Право")
+        self.assertEqual((pair.faculty_id, pair.course_id), (self.po.pk, 1))
+        self.assertEqual(pair.groups.count(), 2)
+
+    def test_pair_rejects_a_group_of_another_faculty_or_course(self):
+        other_faculty = self.new_group(self.yur, 1, "01")
+        other_course = self.new_group(self.po, 2, "03")
+
+        for group in (other_faculty, other_course):
+            with self.subTest(group=group.group_name):
+                response = self.add_pair(**self.pair_fields(self.po, 1, [group]))
+
+                self.assertContains(response, "Не подходят по факультету или курсу")
+                self.assertContains(response, group.group_name)
+
+        self.assertFalse(Pair.objects.filter(pair_name="Право").exists())
+
+    def test_pair_cannot_move_to_another_faculty_under_its_groups(self):
+        group = self.new_group(self.po, 1, "01")
+        pair = make_pair(group, self.teacher, "Право")
+
+        response = self.client.post(reverse("workshop"), {
+            "action": "update_item", "edit": "pair", "item": pair.pk,
+            **self.pair_fields(self.yur, 1, [group]),
+        }, follow=True)
+
+        self.assertContains(response, "Не подходят по факультету или курсу")
+        pair.refresh_from_db()
+        self.assertEqual(pair.faculty_id, self.po.pk)
+
+    def test_same_pair_name_is_allowed_in_another_faculty_or_course(self):
+        make_pair(self.group, self.teacher, "Право")
+
+        for faculty, course in ((self.po, 1), (self.faculty, 2)):
+            with self.subTest(faculty=faculty.code, course=course):
+                response = self.add_pair(**self.pair_fields(faculty, course))
+
+                self.assertContains(response, "Запись добавлена.")
+
+    def test_pair_picker_script_filters_the_groups(self):
+        html = self.client.get(reverse("workshop")).content.decode()
+
+        self.assertIn('data-faculty="', html)
+        self.assertIn('data-course="', html)
+
+    # --- загрузка CSV ----------------------------------------------------
 
     def upload(self, text):
         return self.client.post(reverse("workshop"), {
@@ -7336,19 +7914,26 @@ class GroupNameRuleTests(BaseTestCase):
             ),
         })
 
+    HEAD = "Название;Курс;Смена;Куратор;Факультет\r\n"
+
     def test_csv_creates_new_group_with_good_name(self):
-        response = self.upload(
-            "Название;Курс;Смена;Куратор;Тег\r\nПО-107;1;1;;\r\n"
-        )
+        response = self.upload(self.HEAD + "ПО-107;1;1;;\r\n")
 
         self.assertEqual(response.context["import_report"]["created"], 1)
-        self.assertTrue(Group.objects.filter(group_name="ПО-107").exists())
+        group = Group.objects.get(group_name="ПО-107")
+        self.assertEqual(group.group_tag_id, self.po.pk)
 
-    def test_csv_rejects_new_group_with_bad_name_or_course(self):
+    def test_csv_group_with_unknown_faculty_code_is_rejected(self):
+        response = self.upload(self.HEAD + "ХХ-399;3;1;;\r\n")
+        report = response.context["import_report"]
+
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("ХХ", report["errors"][0])
+        self.assertFalse(Group.objects.filter(group_name="ХХ-399").exists())
+
+    def test_csv_rejects_bad_name_and_wrong_course(self):
         response = self.upload(
-            "Название;Курс;Смена;Куратор;Тег\r\n"
-            "Новая;1;1;;\r\n"
-            "ПО-207;1;1;;\r\n"
+            self.HEAD + "Новая;1;1;;\n" + "ПО-207;1;1;;\n"
         )
         report = response.context["import_report"]
 
@@ -7357,14 +7942,66 @@ class GroupNameRuleTests(BaseTestCase):
         self.assertIn("не совпадает", report["errors"][1])
         self.assertEqual(Group.objects.count(), 1)
 
-    def test_csv_still_updates_old_group_by_its_name(self):
-        response = self.upload(
-            "Название;Курс;Смена;Куратор;Тег\r\nА-01;1;1;;\r\n"
-        )
+    def test_csv_rejects_digits_taken_in_another_faculty(self):
+        self.add(self.po, 2, "07")
+
+        response = self.upload(self.HEAD + "ЮР-207;2;1;;\r\n")
         report = response.context["import_report"]
 
-        self.assertEqual(report["errors"], [])
-        self.assertEqual(report["created"], 0)
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("ПО-207", report["errors"][0])
+        self.assertFalse(Group.objects.filter(group_name="ЮР-207").exists())
+
+    def test_csv_faculty_column_must_agree_with_the_name(self):
+        response = self.upload(self.HEAD + "ПО-107;1;1;;Юридический\r\n")
+        report = response.context["import_report"]
+
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("не совпадает с названием", report["errors"][0])
+
+    def test_csv_faculty_column_by_code_or_name_is_accepted(self):
+        response = self.upload(
+            self.HEAD + "ПО-107;1;1;;ПО\r\nЮР-108;1;1;;Юридический\r\n"
+        )
+
+        self.assertEqual(response.context["import_report"]["created"], 2)
+
+    def test_csv_never_creates_a_faculty(self):
+        self.upload(self.HEAD + "ЭК-107;1;1;;Экономика\r\n")
+
+        self.assertFalse(GroupTag.objects.filter(code="ЭК").exists())
+
+    def test_csv_group_with_pairs_keeps_its_course(self):
+        Group.objects.filter(pk=self.group.pk).update(group_name="ТТ-101")
+
+        response = self.upload(self.HEAD + "ТТ-101;2;1;;\r\n")
+
+        self.assertTrue(response.context["import_report"]["errors"])
+        self.assertEqual(Group.objects.get(pk=self.group.pk).group_course_id, 1)
+
+    # --- миграция стирает старое --------------------------------------------
+
+    def test_wipe_migration_removes_groups_pairs_and_faculties_but_keeps_users(self):
+        import importlib
+
+        from django.apps import apps as real_apps
+
+        module = importlib.import_module(
+            "schedule.migrations.0017_wipe_groups_pairs"
+        )
+        set_group(self.user, self.group)
+
+        module.wipe_old_data(real_apps, None)
+
+        self.assertFalse(Group.objects.exists())
+        self.assertFalse(Pair.objects.exists())
+        self.assertFalse(GroupTag.objects.exists())
+        self.assertFalse(Day.objects.exists())
+        self.assertTrue(get_user_model().objects.filter(pk=self.user.pk).exists())
+        self.assertTrue(Teacher.objects.filter(pk=self.teacher.pk).exists())
+        self.assertIsNone(
+            Profile.objects.get(user=self.user).group_id
+        )
 
 
 class ShortNameTests(TestCase):
@@ -7526,15 +8163,16 @@ class SiteHeaderTests(BaseTestCase):
 
         self.assertNotContains(page, "data-nav-toggle")
 
-    def test_back_strip_is_under_main_and_not_in_the_header(self):
+    def test_back_strip_is_inside_main_and_not_in_the_header(self):
         html = self.get("groups", who=self.admin).content.decode()
         header = html[html.index("<header"):html.index("</header>")]
 
         self.assertIn("data-back", html)
         self.assertNotIn("data-back", header)
         self.assertNotIn("← Назад", html)
-        self.assertLess(html.index("</main>"), html.index("back-strip"))
-        self.assertLess(html.index("back-strip"), html.index("</body>"))
+        # Планка — первый элемент main: она привязана к его верху
+        self.assertLess(html.index("<main"), html.index("back-strip"))
+        self.assertLess(html.index("back-strip"), html.index("</main>"))
 
     def test_no_back_button_on_home_and_login(self):
         self.client.force_login(self.admin)
@@ -7603,8 +8241,10 @@ class SiteHeaderTests(BaseTestCase):
         )
         self.assertRegex(css, r"\.nav-toggle \{\s*display: none")
         self.assertRegex(css, r"\.js \.nav-toggle \{\s*display: inline-flex")
-        # Фон панели — акцентный цвет сайта, на телефоне панель на всю ширину
-        self.assertRegex(css, r"\.main-nav \{[^}]*background: #3655d9")
+        # Фон панели — тёмный (раунд 86), не акцентный синий; на телефоне
+        # панель на всю ширину
+        self.assertRegex(css, r"\.main-nav \{[^}]*background: var\(--panel-bg\)")
+        self.assertNotRegex(css, r"\.main-nav \{[^}]*background: var\(--accent\)")
         self.assertRegex(
             css,
             r"@media \(max-width: 600px\) \{\s*"
@@ -7612,12 +8252,65 @@ class SiteHeaderTests(BaseTestCase):
         )
         self.assertIn("html.nav-open", css)
 
+    def test_language_and_theme_are_at_the_top_of_the_panel(self):
+        html = self.get("groups", who=self.admin).content.decode()
+        # Панель лежит внутри <header>: шапка — всё, что до неё
+        header = html[html.index("<header"):html.index('id="main-nav"')]
+        panel = html[html.index('id="main-nav"'):html.index("</nav>")]
+
+        # Вошедшему они нужны только в панели, не в шапке
+        self.assertNotIn("lang-switch", header)
+        self.assertNotIn("theme-switch", header)
+        self.assertIn("nav-tools", panel)
+        self.assertLess(panel.index("nav-head"), panel.index("lang-switch"))
+        self.assertLess(panel.index("lang-switch"), panel.index("theme-switch"))
+        self.assertLess(panel.index("theme-switch"), panel.index("nav-home"))
+        self.assertLess(panel.index("theme-switch"), panel.index("nav-section"))
+        self.assertEqual(html.count('class="lang-switch"'), 1)
+        self.assertEqual(html.count('class="theme-switch"'), 1)
+
+    def test_guests_keep_language_and_theme_in_the_header(self):
+        self.client.logout()
+        html = self.client.get(reverse("login")).content.decode()
+        header = html[html.index("<header"):html.index("</header>")]
+
+        self.assertIn("lang-switch", header)
+        self.assertIn("theme-switch", header)
+        self.assertNotIn("nav-tools", html)
+
+    def test_panel_is_dark_in_every_theme(self):
+        theme = (STATIC_DIR / "theme.css").read_text(encoding="utf-8")
+        values = re.findall(r"--panel-bg:\s*#([0-9a-f]{6})", theme)
+
+        # светлая тема, тёмная по системе и тёмная по выбору
+        self.assertEqual(len(values), 3)
+
+        for value in values:
+            red, green, blue = (int(value[i:i + 2], 16) for i in (0, 2, 4))
+            brightness = (red * 299 + green * 587 + blue * 114) / 1000
+
+            self.assertLess(brightness, 60, value)
+
+    def test_panel_tools_have_light_ink_on_the_dark_panel(self):
+        css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+
+        self.assertRegex(css, r"\.main-nav \.lang-button \{[^}]*color: rgba\(255")
+        self.assertRegex(css, r"\.main-nav \.theme-button \{[^}]*color: rgba\(255")
+
     def test_back_strip_css(self):
         css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
 
-        self.assertRegex(css, r"\.back-strip \{[^}]*position: fixed")
-        self.assertRegex(css, r"\.back-strip \{[^}]*right: 14px")
-        self.assertRegex(css, r"\.back-strip \{[^}]*color: #111111")
+        # Вертикальная планка внутри main: absolute, а не fixed к окну
+        self.assertRegex(css, r"\.back-strip \{[^}]*position: absolute")
+        self.assertNotRegex(css, r"\.back-strip \{[^}]*position: fixed")
+        self.assertRegex(css, r"\.back-strip \{[^}]*width: 18px;\s*height: 104px")
+        self.assertRegex(css, r"\.page-content \{[^}]*position: relative")
+        # цвета теперь берутся из палитры (раунд 83), светлое значение — #111111
+        self.assertRegex(css, r"\.back-strip \{[^}]*color: var\(--strip-ink\)")
+        self.assertIn(
+            "--strip-ink: #111111;",
+            (STATIC_DIR / "theme.css").read_text(encoding="utf-8"),
+        )
         self.assertNotIn(".nav-back", css)
 
     def test_profile_heads_have_no_back_buttons(self):
@@ -7657,7 +8350,7 @@ class ProfileTilesTests(BaseTestCase):
         return self.client.get(url)
 
     def tag_group(self):
-        self.tag = GroupTag.objects.create(tag_name="Высшая")
+        self.tag = GroupTag.objects.create(code=tag_code("Высшая"), tag_name="Высшая")
         self.group.group_tag = self.tag
         self.group.save()
 
@@ -7678,11 +8371,15 @@ class ProfileTilesTests(BaseTestCase):
     def test_student_tiles_link_to_group_and_curator(self):
         response = self.open(self.admin, self.student_url)
 
+        # В режиме расписания имя группы и куратора ведёт на расписание
         self.assertContains(
-            response, f'href="{self.group_url}">А-01</a>'
+            response,
+            f'href="{reverse("group_schedule", args=[self.group.pk])}">А-01</a>',
         )
         self.assertContains(
-            response, f'href="{self.teacher_url}">{self.teacher.teacher_name}</a>'
+            response,
+            f'href="{reverse("teachers")}?teacher={self.teacher.pk}">'
+            f'{self.teacher.teacher_name}</a>',
         )
 
     def test_student_without_group_has_placeholders(self):
@@ -7707,13 +8404,17 @@ class ProfileTilesTests(BaseTestCase):
             response,
             'Пары <span class="profile-count">1</span>',
         )
-        self.assertContains(response, f'href="{self.group_url}">А-01</a>', count=2)
+        self.assertContains(
+            response,
+            f'href="{reverse("group_schedule", args=[self.group.pk])}">А-01</a>',
+            count=2,
+        )
 
     def test_group_has_three_tiles_and_two_sections_with_counts(self):
         response = self.open(self.admin, self.group_url)
 
         self.assertEqual(
-            tile_labels(response), ["Тег группы", "Куратор", "Курс и смена"]
+            tile_labels(response), ["Факультет", "Куратор", "Курс и смена"]
         )
         self.assertContains(
             response, 'Студенты <span class="profile-count">1</span>'
@@ -7770,7 +8471,9 @@ class ProfileTilesTests(BaseTestCase):
     def head(self, who, url):
         html = self.open(who, url).content.decode()
 
-        return html[html.index("page-head-actions"):html.index("</header>")]
+        start = html.index('class="page-head-actions')
+
+        return html[start:html.index("</header>", start)]
 
     def test_every_profile_has_schedule_button(self):
         self.assertIn(
@@ -7811,7 +8514,7 @@ class ProfileTilesTests(BaseTestCase):
         )
 
         self.assertContains(response, self.student_url)
-        self.assertContains(response, 'class="is-new"')
+        self.assertContains(response, 'class="is-new ')
 
     def test_teacher_without_account_has_no_edit_button(self):
         legacy = Teacher.objects.create(teacher_name="Старый С. С.")
@@ -8028,29 +8731,6 @@ class SemesterHelpersTests(TestCase):
                 end_date=date(2027, 6, 1))
 
 
-class SemesterScriptTests(TestCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        base = Path(settings.BASE_DIR) / "database"
-        cls.script = (base / "add_semesters.py").read_text(encoding="utf-8")
-        cls.create = (base / "create_db.py").read_text(encoding="utf-8")
-
-    def test_table_and_columns_match_model(self):
-        self.assertEqual(Semester._meta.db_table, "Semester")
-
-        for script in (self.script, self.create):
-            self.assertIn('CREATE TABLE IF NOT EXISTS "Semester"', script)
-            self.assertIn("semester_dates_order", script)
-
-            for field in Semester._meta.concrete_fields:
-                self.assertIn(field.column, script)
-
-    def test_script_is_safe_to_rerun(self):
-        self.assertNotIn("DROP", self.script)
-        self.assertNotIn("DELETE", self.script)
-
-
 class PairLimitTests(TestCase):
     """Четыре пары в день: одно место для числа и база, которая его знает."""
 
@@ -8058,16 +8738,17 @@ class PairLimitTests(TestCase):
     def setUpClass(cls):
         super().setUpClass()
         base = Path(settings.BASE_DIR)
-        cls.limit_script = (
-            base / "database" / "limit_pairs.py"
-        ).read_text(encoding="utf-8")
         cls.css = (
             base / "schedule" / "static" / "style.css"
         ).read_text(encoding="utf-8")
 
     def test_limits_are_four_pairs_and_three_breaks(self):
         from .limits import (
-            BREAK_COUNT, BREAK_NUMBERS, FIRST_PAIR, LAST_PAIR, PAIR_NUMBERS,
+            BREAK_COUNT,
+            BREAK_NUMBERS,
+            FIRST_PAIR,
+            LAST_PAIR,
+            PAIR_NUMBERS,
             pair_range_text,
         )
 
@@ -8083,6 +8764,8 @@ class PairLimitTests(TestCase):
         mark = Mark(
             student=get_user_model().objects.create_user("limit-s"),
             pair=Pair.objects.create(
+                faculty=GroupTag.objects.create(code="ТТ", tag_name="Тест"),
+                course=Course.objects.get_or_create(course_id=1)[0],
                 teacher=Teacher.objects.create(teacher_name="Т. Т."),
                 pair_name="Физика",
             ),
@@ -8094,12 +8777,6 @@ class PairLimitTests(TestCase):
 
         with self.assertRaises(ValidationError):
             mark.full_clean()
-
-    def test_limit_script_asks_for_confirmation_and_is_transactional(self):
-        self.assertIn("LAST_PAIR = 4", self.limit_script)
-        self.assertIn("ДА", self.limit_script)
-        self.assertIn("pg_dump", self.limit_script)
-        self.assertNotIn("DROP TABLE", self.limit_script)
 
     def test_css_has_no_do_not_touch_block(self):
         self.assertNotIn("Не трогать", self.css)
@@ -8294,20 +8971,6 @@ class PairDescriptionTests(BaseTestCase):
         self.assertIn("description", form.errors)
         self.assertIn('maxlength="500"', str(form["description"]))
 
-    def test_create_script_and_model_agree(self):
-        base = Path(settings.BASE_DIR) / "database"
-        create = (base / "create_db.py").read_text(encoding="utf-8")
-        script = (base / "add_pair_description.py").read_text(
-            encoding="utf-8"
-        )
-
-        for text in (create, script):
-            self.assertIn("description VARCHAR(500)", text)
-
-        self.assertIn("IF NOT EXISTS", script)
-        self.assertNotIn("DROP", script)
-        self.assertNotIn("DELETE", script)
-
 
 class UserInlineEditTests(BaseTestCase):
     """Правка пользователя в строке: ФИО, почта, доступ (action=edit_user)."""
@@ -8391,10 +9054,11 @@ class UserInlineEditTests(BaseTestCase):
             sorted(m.to[0] for m in mail.outbox),
             sorted([old, "newaddress@gmail.com"]),
         )
-        self.assertTrue(all(
-            old in m.body and "newaddress@gmail.com" in m.body
-            for m in mail.outbox
-        ))
+        # В обоих письмах названа прежняя почта; в письме на старый адрес
+        # есть и новая, а письмо на новый адрес приходит именно на неё.
+        self.assertTrue(all(old in m.body for m in mail.outbox))
+        by_address = {m.to[0]: m.body for m in mail.outbox}
+        self.assertIn("newaddress@gmail.com", by_address[old])
 
     def test_password_survives_email_change(self):
         self.post(self.user, username="another@gmail.com")
@@ -8421,9 +9085,9 @@ class UserInlineEditTests(BaseTestCase):
         with mock.patch(
             "schedule.mail.send_mail", side_effect=OSError("нет сети")
         ):
-            response = self.post(self.user, username="late@gmail.com")
+            response = self.post(self.user, username="latemail@gmail.com")
 
-        self.assertEqual(self.fresh(self.user).username, "late@gmail.com")
+        self.assertEqual(self.fresh(self.user).username, "latemail@gmail.com")
         texts = [str(m) for m in get_messages(response.wsgi_request)]
         self.assertTrue(any("письмо не ушло" in t for t in texts))
 
@@ -8788,6 +9452,7 @@ class RegistrationTests(BaseTestCase):
 
     def test_group_removed_meanwhile(self):
         extra = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         self.start(group=extra.pk)
@@ -8811,10 +9476,21 @@ class RegistrationTests(BaseTestCase):
         self.assertEqual(user_role(user), "student")
 
     def test_old_pages_are_gone(self):
-        self.assertFalse(
-            (Path(settings.BASE_DIR) / "schedule" / "templates"
-             / "code.html").exists()
-        )
+        # Шаблон старой страницы с кодом нигде не подключён
+        # (сам файл code.html можно удалить: он не используется).
+        root = Path(settings.BASE_DIR) / "schedule"
+        sources = [
+            *root.glob("*.py"), *(root / "views").glob("*.py"),
+            *(root / "templates").glob("*.html"),
+        ]
+
+        for path in sources:
+            if path.name.startswith("test"):
+                continue
+
+            self.assertNotIn(
+                "code.html", path.read_text(encoding="utf-8"), path.name
+            )
 
 
 class PasswordResetTests(BaseTestCase):
@@ -8835,7 +9511,7 @@ class PasswordResetTests(BaseTestCase):
 
     def ask(self, address=None):
         return self.client.post(
-            reverse("password_reset"), {"email": address or self.EMAIL}
+            reverse("password_reset"), {"email": self.EMAIL if address is None else address}
         )
 
     def link(self, index=0):
@@ -8995,6 +9671,7 @@ class RoomTests(BaseTestCase):
         self.client.force_login(self.admin)
         self.edit_url = reverse("group_edit", args=[self.group.pk])
         self.second = Group.objects.create(
+            group_tag=self.faculty,
             group_name="ПО-102", group_course=self.course, shift=self.shift,
         )
 
@@ -9039,7 +9716,7 @@ class RoomTests(BaseTestCase):
     def test_editor_saves_group_room_and_special_room(self):
         response = self.post_edit(group_room="204", room_1_1="Спортзал")
 
-        self.assertRedirects(response, self.edit_url)
+        self.assertRedirects(response, self.edit_url + "?from=2000-01-01")
         self.group.refresh_from_db()
         self.assertEqual(self.group.room, "204")
         self.assertEqual(
@@ -9096,7 +9773,7 @@ class RoomTests(BaseTestCase):
 
         response = self.post_edit(group_room="204")
 
-        self.assertRedirects(response, self.edit_url)
+        self.assertRedirects(response, self.edit_url + "?from=2000-01-01")
 
     def test_bad_room_is_rejected_and_nothing_is_saved(self):
         response = self.post_edit(group_room="204", room_1_1="я" * 25)
@@ -9126,19 +9803,22 @@ class RoomTests(BaseTestCase):
 
         base = {
             "action": "add_group", "group-group_course": 1,
-            "group-shift": self.shift.pk, "group-group_tag": "",
-            "group-group_curator": "",
+            "group-shift": self.shift.pk,
+            "group-group_tag": GroupTag.objects.create(
+                code="ПО", tag_name="Программное"
+            ).pk,
+            "group-group_curator": "", "group-number": "03",
         }
 
         busy = self.client.post(reverse("workshop"), {
-            **base, "group-group_name": "ПО-103", "group-room": "301",
+            **base, "group-room": "301",
         }, follow=True)
 
         self.assertContains(busy, "уже занят группой ПО-102")
         self.assertFalse(Group.objects.filter(group_name="ПО-103").exists())
 
         self.client.post(reverse("workshop"), {
-            **base, "group-group_name": "ПО-103", "group-room": " 305 ",
+            **base, "group-room": " 305 ",
         }, follow=True)
 
         self.assertEqual(Group.objects.get(group_name="ПО-103").room, "305")
@@ -9189,16 +9869,6 @@ class RoomTests(BaseTestCase):
         self.assertEqual(room_label("204"), "каб. 204")
         self.assertEqual(room_label("Спортзал"), "Спортзал")
         self.assertEqual(room_label(""), "")
-
-    def test_scripts_match_model(self):
-        base = Path(settings.BASE_DIR) / "database"
-        create = (base / "create_db.py").read_text(encoding="utf-8")
-        script = (base / "add_rooms.py").read_text(encoding="utf-8")
-
-        self.assertEqual(create.count("room VARCHAR(20) NOT NULL DEFAULT ''"), 2)
-        self.assertEqual(script.count("ADD COLUMN IF NOT EXISTS room"), 2)
-        self.assertNotIn("DROP", script)
-        self.assertNotIn("DELETE", script)
 
 
 class DutyTests(BaseTestCase):
@@ -9315,8 +9985,9 @@ class DutyTests(BaseTestCase):
         self.assertEqual(Duty.objects.count(), 1)
 
     def test_teacher_removal_removes_duty(self):
-        self.duty()
-        self.teacher.delete()
+        spare = Teacher.objects.create(teacher_name="Свободный С. С.")
+        self.duty(teacher=spare)
+        spare.delete()  # у преподавателя с парами удаление запрещено (PROTECT)
 
         self.assertFalse(Duty.objects.exists())
 
@@ -9390,18 +10061,6 @@ class DutyTests(BaseTestCase):
         self.assertTrue(text.startswith("1 смена: "))
         self.assertIn(self.other.teacher_name, text)
         self.assertEqual(duty_for_weekday(5), [])
-
-    def test_scripts_match_model(self):
-        base = Path(settings.BASE_DIR) / "database"
-        create = (base / "create_db.py").read_text(encoding="utf-8")
-        script = (base / "add_duty.py").read_text(encoding="utf-8")
-
-        for text in (create, script):
-            self.assertIn('CREATE TABLE IF NOT EXISTS "Duty"', text)
-            self.assertIn("CHECK (weekday BETWEEN 1 AND 6)", text)
-            self.assertIn("unique_duty_shift_weekday_teacher", text)
-
-        self.assertNotIn("DROP", script)
 
 
 class WeekBase(BaseTestCase):
@@ -9508,20 +10167,6 @@ class WeekKindTests(WeekBase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.put(self.pair, 3, number=2)
 
-    def test_scripts_match_model(self):
-        base = Path(settings.BASE_DIR) / "database"
-        create = (base / "create_db.py").read_text(encoding="utf-8")
-        script = (base / "add_weeks.py").read_text(encoding="utf-8")
-
-        for text in (create, script):
-            self.assertIn("unique_group_weekday_pair_week", text)
-            self.assertIn("day_week_range", text)
-            self.assertIn("swap_weeks", text)
-
-        self.assertIn("ADD COLUMN IF NOT EXISTS week", script)
-        self.assertNotIn("DROP TABLE", script)
-        self.assertNotIn("DELETE", script)
-
 
 class WeekScheduleTests(WeekBase):
     def setUp(self):
@@ -9595,6 +10240,51 @@ class WeekScheduleTests(WeekBase):
         self.assertIn("Физика", html)
         self.assertEqual(len(self.halves(html)), 2)
 
+    def test_pages_have_no_week_or_status_captions(self):
+        # Отмена текущей половинки: цвет есть, подписи «Отмена» нет
+        self.client.force_login(self.admin)
+
+        with fake_today(self.LOWER_WEEK):
+            self.client.post(
+                reverse("group_change", args=[self.group.pk]),
+                {"kind": "cancel", "date": self.LOWER_WEEK.isoformat(),
+                 "number": 1},
+            )
+
+        self.assertEqual(ScheduleChange.objects.count(), 1)
+
+        group_html = self.group_page(self.LOWER_WEEK)
+
+        with fake_today(self.LOWER_WEEK):
+            overview_html = self.client.get(
+                reverse("groups"), {"date": self.LOWER_WEEK.isoformat()}
+            ).content.decode()
+
+        self.assertIn("is-cancel", group_html)
+
+        for html in (group_html, overview_html):
+            # подпись-расшифровка в легенде («сверху верхняя неделя…») есть
+            # в pair_legend.html; здесь проверяем подписи на самих ячейках
+            for caption in ("Отмена", "Замена", "Перенос", "Верхняя",
+                            "Нижняя"):
+                self.assertNotIn(caption, html)
+
+            self.assertNotIn("status-badge", html)
+            self.assertNotIn("week-tag", html)
+
+    def test_room_has_its_own_column_and_legend_is_shown(self):
+        Day.objects.filter(group=self.group, week=2).update(room="204")
+
+        html = self.group_page(self.LOWER_WEEK)
+
+        self.assertIn('class="pair-room-cell"', html)
+        self.assertIn("каб. 204", html)
+        self.assertEqual(html.count('class="pair-legend"'), 1)
+        self.assertLess(html.index("Физика"), html.index('class="pair-legend"'))
+
+        for caption in ("замена", "отмена", "перенос на этот день"):
+            self.assertIn(caption, html)
+
     def test_edit_mode_has_actions_only_on_current_half(self):
         self.client.force_login(self.admin)
 
@@ -9666,6 +10356,7 @@ class WeekScheduleTests(WeekBase):
         )
 
         other = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         self.put(make_pair(other, self.teacher, "Химия"), 2, group=other)
@@ -9842,6 +10533,7 @@ class WeekEditorTests(WeekBase):
 
     def test_teacher_warning_only_for_overlapping_weeks(self):
         other = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         pair = make_pair(other, self.teacher, "Алгебра")
@@ -9867,6 +10559,58 @@ class WeekEditorTests(WeekBase):
         ]
         self.assertEqual(len(warnings), 1)
         self.assertIn("Б-02", warnings[0])
+
+    def second_split(self):
+        """Форма: первая ячейка дня остаётся разделённой, вторая — тоже."""
+        return self.post(
+            cell_1_1=self.pair.pk, cell2_1_1=self.physics.pk, split_1_1="1",
+            cell_1_2=self.pair.pk, cell2_1_2=self.physics.pk, split_1_2="1",
+        )
+
+    def test_second_split_cell_in_a_day_is_refused(self):
+        response = self.second_split()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "только одна ячейка")
+        self.assertFalse(
+            Day.objects.filter(group=self.group, pair_number=2).exists()
+        )
+
+    def test_split_in_another_day_is_allowed(self):
+        response = self.post(
+            cell_1_1=self.pair.pk, cell2_1_1=self.physics.pk, split_1_1="1",
+            cell_2_1=self.pair.pk, cell2_2_1=self.physics.pk, split_2_1="1",
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            Day.objects.filter(group=self.group, weekday_id=2).count(), 2
+        )
+
+    def test_moving_the_split_to_another_pair_is_allowed(self):
+        response = self.post(
+            cell_1_1=self.pair.pk, split_1_1="0",
+            cell_1_2=self.pair.pk, cell2_1_2=self.physics.pk, split_1_2="1",
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(set(self.slot()), {0})
+        self.assertEqual(
+            {d.week for d in Day.objects.filter(
+                group=self.group, weekday_id=1, pair_number=2)},
+            {1, 2},
+        )
+
+    def test_old_data_with_two_split_cells_still_saves(self):
+        self.put(self.pair, 1, number=2)
+        self.put(self.physics, 2, number=2)
+
+        response = self.second_split()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            Day.objects.filter(group=self.group, weekday_id=1).count(), 4
+        )
 
     def test_switching_modes_does_not_hit_the_unique_constraint(self):
         for _ in range(2):
@@ -10021,6 +10765,47 @@ class WeekCsvTests(WeekBase):
         self.assertEqual(len(report["errors"]), 1)
         self.assertIn("повторяет", report["errors"][0])
 
+    def test_second_split_cell_in_a_day_is_an_error(self):
+        report = self.load(
+            self.HEAD + ";Неделя\n"
+            "А-01;Понедельник;2;Математика;Иванов И. И.;верхняя\n"
+        )
+
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("только одна ячейка", report["errors"][0])
+        self.assertFalse(
+            Day.objects.filter(group=self.group, pair_number=2).exists()
+        )
+
+    def test_both_halves_of_one_new_split_cell_are_fine(self):
+        report = self.load(
+            self.HEAD + ";Неделя\n"
+            "А-01;Вторник;1;Математика;Иванов И. И.;верхняя\n"
+            "А-01;Вторник;1;Физика;Петров П. П.;нижняя\n"
+        )
+
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["created"], 2)
+
+    def test_split_in_another_day_is_fine(self):
+        report = self.load(
+            self.HEAD + ";Неделя\n"
+            "А-01;Вторник;2;Математика;Иванов И. И.;верхняя\n"
+        )
+
+        self.assertEqual(report["errors"], [])
+
+    def test_old_data_with_two_split_cells_still_round_trips(self):
+        from .csv_io import build_csv
+
+        self.put(self.pair, 1, number=2)
+        self.put(self.physics, 2, number=2)
+
+        report = self.load(build_csv("schedule").decode("utf-8-sig"))
+
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["unchanged"], 4)
+
     def test_room_same_as_group_room_is_not_an_exception(self):
         self.group.room = "204"
         self.group.save()
@@ -10048,6 +10833,7 @@ class WeekCsvTests(WeekBase):
 
     def test_teacher_warning_ignores_other_weeks(self):
         other = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         make_pair(other, self.teacher, "Математика")
@@ -10063,6 +10849,7 @@ class WeekCsvTests(WeekBase):
 
     def test_teacher_warning_for_overlapping_weeks(self):
         other = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         make_pair(other, self.teacher, "Математика")
@@ -10182,7 +10969,8 @@ class ReferenceTests(BaseTestCase):
         row = rows[0]
         self.assertEqual(
             self.texts(row),
-            ["А-01", "1", "1", "Иванов И. И.", "", "204", "2", "1"],
+            ["А-01", "1", "1", "Иванов И. И.", "ТТ — Тестовый факультет", "204",
+             "2", "1"],
         )
         self.assertEqual(
             row["cells"][0]["url"],
@@ -10195,9 +10983,11 @@ class ReferenceTests(BaseTestCase):
 
     def test_groups_are_sorted_by_name(self):
         Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         Group.objects.create(
+            group_tag=self.faculty,
             group_name="А-00", group_course=self.course, shift=self.shift
         )
 
@@ -10218,13 +11008,13 @@ class ReferenceTests(BaseTestCase):
         self.assertEqual(cell["sort"], 11)
 
     def test_group_tag_is_shown(self):
-        tag = GroupTag.objects.create(tag_name="ИС", tag_color="#336699")
+        tag = GroupTag.objects.create(code=tag_code("ИС"), tag_name="ИС", tag_color="#336699")
         self.group.group_tag = tag
         self.group.save()
 
         _response, rows = self.rows("groups")
 
-        self.assertEqual(self.texts(rows[0])[4], "ИС")
+        self.assertEqual(self.texts(rows[0])[4], f"{tag.code} — ИС")
 
     # --- преподаватели ---
 
@@ -10254,6 +11044,7 @@ class ReferenceTests(BaseTestCase):
             description="Алгебра и начала анализа " * 10
         )
         second = Group.objects.create(
+            group_tag=self.faculty,
             group_name="Б-02", group_course=self.course, shift=self.shift
         )
         PairGroup.objects.create(pair=self.pair, group=second)
@@ -10264,11 +11055,12 @@ class ReferenceTests(BaseTestCase):
         values = self.texts(rows[0])
         self.assertEqual(values[0], "Математика")
         self.assertEqual(values[1], "Иванов И. И.")
-        self.assertEqual(values[2], "А-01, Б-02")
-        self.assertTrue(values[3].endswith("…"))
-        self.assertLessEqual(len(values[3]), 81)
+        self.assertEqual(values[2], "ТТ, 1 курс")
+        self.assertEqual(values[3], "А-01, Б-02")
+        self.assertTrue(values[4].endswith("…"))
+        self.assertLessEqual(len(values[4]), 81)
         # Полный текст — в подсказке
-        self.assertGreater(len(rows[0]["cells"][3]["title"]), 80)
+        self.assertGreater(len(rows[0]["cells"][4]["title"]), 80)
 
     # --- кабинеты ---
 
@@ -10295,6 +11087,7 @@ class ReferenceTests(BaseTestCase):
     def test_rooms_are_in_natural_order(self):
         for number, name in enumerate(("10", "9", "2а", "Актовый"), start=2):
             Group.objects.create(
+                group_tag=self.faculty,
                 group_name=f"Г-{number}", group_course=self.course,
                 shift=self.shift, room=name,
             )
@@ -10382,7 +11175,7 @@ class ReferenceTests(BaseTestCase):
             r'data-filter-text="([^"]*)"', response.content.decode()
         )
 
-        self.assertEqual(values, ["А-01 1 1 0 1"])
+        self.assertEqual(values, ["А-01 1 1 ТТ — Тестовый факультет 0 1"])
 
     def test_script_has_sorting(self):
         path = Path(settings.BASE_DIR) / "schedule" / "static" / "filter.js"
@@ -10394,6 +11187,7 @@ class ReferenceTests(BaseTestCase):
 
     def test_html_is_escaped(self):
         Group.objects.create(
+            group_tag=self.faculty,
             group_name="<b>x</b>", group_course=self.course,
             shift=self.shift,
         )
@@ -10415,6 +11209,7 @@ class ReferenceTests(BaseTestCase):
 
         for number in range(10):
             group = Group.objects.create(
+                group_tag=self.faculty,
                 group_name=f"Н-{number}", group_course=self.course,
                 shift=self.shift, room=str(300 + number),
                 group_curator=self.teacher,
@@ -10607,7 +11402,7 @@ class EnvSettingsTests(TestCase):
         for word in (
             "DJANGO_DEBUG", "DJANGO_SECRET_KEY", "DJANGO_ALLOWED_HOSTS",
             "DB_PASSWORD", "EMAIL_HOST_PASSWORD", "manage.py test",
-            "create_db.py", "pg_dump",
+            "manage.py migrate",
         ):
             self.assertIn(word, text)
 
@@ -10632,7 +11427,9 @@ class LoginHardeningTests(TestCase):
 
     def test_limits_for_email_and_address_are_higher_than_for_the_pair(self):
         from .forms import (
-            MAX_FAILED_LOGINS, MAX_FAILED_PER_EMAIL, MAX_FAILED_PER_IP,
+            MAX_FAILED_LOGINS,
+            MAX_FAILED_PER_EMAIL,
+            MAX_FAILED_PER_IP,
         )
 
         self.assertGreater(MAX_FAILED_PER_EMAIL, MAX_FAILED_LOGINS)

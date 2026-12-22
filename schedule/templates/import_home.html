@@ -1,0 +1,88 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="import-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Кузня</p>
+            <h1>УМНАЯ ЗАГРУЗКА</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'workshop' %}">← В Кузню</a>
+        </div>
+    </header>
+
+    <section class="users-card">
+        <h2>Загрузить файлы</h2>
+        <p class="users-hint">
+            Принимаются таблицы Excel (.xlsx), CSV, документы Word (.docx), PDF, фотографии таблиц (JPG, PNG) и ZIP с такими файлами, до {{ max_mb }} МБ.
+            Можно сразу несколько файлов или листов: сайт сам определит, что в них
+            (звонки, преподаватели, группы, пары, расписание) и какой столбец за что отвечает.
+            Перед сохранением вы увидите предпросмотр и сможете всё поправить.
+        </p>
+        <form method="post" enctype="multipart/form-data" class="import-upload">
+            {% csrf_token %}
+            <input type="file" name="files" multiple required
+                   accept=".csv,.txt,.tsv,.xlsx,.xlsm,.docx,.pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp,.zip">
+            <button type="submit" class="date-nav-link edit-link">Прочитать и показать предпросмотр</button>
+        </form>
+        <p class="users-hint">
+            Столбцы с личными данными (ИИН, телефон, адрес, дата рождения, почта) не загружаются.
+            Старые .doc, .rtf, .odt и снимки HEIC не читаются: сохраните как .docx или JPG.
+            Таблица-сетка (дни в столбцах, пары в строках) пока не распознаётся: нужен список «группа, день, пара, предмет, преподаватель».
+        </p>
+        <p class="users-hint import-reading-status">
+            Word: <strong>читается</strong> (только таблицы).
+            PDF: <strong>{% if reading.pdf %}читается{% else %}не читается: нужен пакет pdfplumber (pip install pdfplumber){% endif %}</strong>.
+            Фото и сканы: <strong>{% if reading.photo %}{{ reading.photo }}{% else %}не читаются: нужен Tesseract OCR или ИИ с поддержкой картинок (см. env.example){% endif %}</strong>.
+            Всё, что прочитано по картинке, может содержать ошибки: проверьте предпросмотр. Фото уходит только на ваш компьютер или в локальную сеть.
+        </p>
+        <p class="users-hint import-ai-status">
+            Подбор столбцов по смыслу (ИИ): <strong>{{ ai_status }}</strong>.
+            {% if not ai_ready %}Без него сайт опознаёт таблицы по заголовкам; чтобы подключить локальный ИИ, задайте AI_IMPORT_URL и AI_IMPORT_MODEL (см. env.example). В ИИ уходят только названия столбцов и несколько обезличенных строк, личные столбцы не отправляются.{% endif %}
+        </p>
+        <p class="users-hint">Что умеет загрузка:
+            {% for key, title in kinds %}{{ title }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+        </p>
+    </section>
+
+    <section class="users-card">
+        <h2>Журнал загрузок</h2>
+        {% if rows %}
+            <div class="users-table-wrap">
+                <table class="users-table import-journal">
+                    <thead>
+                        <tr><th>№</th><th>Когда</th><th>Кто</th><th>Файлы</th><th>Итог</th><th>Состояние</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <td>{{ row.batch.pk }}</td>
+                                <td>{{ row.batch.created_at|date:"d.m.Y H:i" }}</td>
+                                <td>{{ row.batch.user_name }}</td>
+                                <td>{{ row.batch.filenames }}</td>
+                                <td>{{ row.text|default:"—" }}</td>
+                                <td>
+                                    {% if row.batch.status == "applied" %}Загружено{% elif row.batch.status == "rolled_back" %}Откачено{% else %}Не применена{% endif %}
+                                    {% if row.batch.status == "rolled_back" %}<br><span class="users-hint">{{ row.batch.rolled_back_at|date:"d.m.Y H:i" }}{% if row.batch.rollback_note %}, удалено: {{ row.batch.rollback_note }}{% endif %}</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if row.batch.status == "preview" %}
+                                        <a href="{% url 'import_preview' batch_id=row.batch.pk %}">Продолжить</a>
+                                    {% elif row.can_rollback %}
+                                        <a href="{% url 'import_rollback' batch_id=row.batch.pk %}">Откатить</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="users-hint">Откатить можно только последнюю загрузку: оценки, поставленные на добавленные ею пары, удалятся вместе с ними.</p>
+        {% else %}
+            <p class="users-hint">Загрузок пока не было.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

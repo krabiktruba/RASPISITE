@@ -1,0 +1,103 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Правки сразу для многих пар. Прошедшие даты менять нельзя</p>
+            <h1>МАССОВЫЕ ПРАВКИ</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'changes_list' %}">Все правки</a>
+        </div>
+    </header>
+
+    <div class="bulk-grid">
+
+        <section class="users-card bulk-card" id="move-day">
+            <h2>Перенос всего дня</h2>
+            <p class="users-hint">
+                Все пары группы с одной даты уходят на другую с теми же номерами.
+                Если хоть одну пару перенести нельзя (занят слот, преподаватель
+                или кабинет), не переносится ни одна. Отменённые пары остаются на месте.
+            </p>
+
+            {% if errors.move_day %}
+                <ul class="bulk-errors" role="alert">
+                    {% for text in errors.move_day %}<li>{{ text }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+
+            <form class="users-form" method="post" action="{% url 'bulk_changes' %}">
+                {% csrf_token %}
+                <input type="hidden" name="kind" value="move_day">
+
+                <label for="bulk-group">Группа</label>
+                <select id="bulk-group" name="group" required data-pick="groups" data-pick-label="Группа">
+                    <option value="">— выберите группу —</option>
+                    {% for item in groups %}
+                        <option value="{{ item.pk }}"{% if values.group|stringformat:"s" == item.pk|stringformat:"s" %} selected{% endif %}>{{ item.group_name }}</option>
+                    {% endfor %}
+                </select>
+
+                <label for="bulk-src">С даты</label>
+                <input id="bulk-src" type="date" name="src" value="{{ values.src }}" min="{{ today_iso }}" required>
+
+                <label for="bulk-dst">На дату</label>
+                <input id="bulk-dst" type="date" name="dst" value="{{ values.dst }}" min="{{ today_iso }}" required>
+
+                <button class="auth-button" type="submit">Перенести день</button>
+            </form>
+        </section>
+
+        <section class="users-card bulk-card" id="replace-period">
+            <h2>Замена преподавателя на период</h2>
+            <p class="users-hint">
+                Один преподаватель заменяет другого во всех группах за период
+                (например, неделя болезни). Заменить может только преподаватель с
+                тем же тегом. Праздники и воскресенья пропускаются. Пары, где
+                заменяющий занят или уже есть правка, остаются без замены:
+                их список покажем после выполнения. Период не длиннее {{ period_max }} дней.
+            </p>
+
+            {% if errors.replace_period %}
+                <ul class="bulk-errors" role="alert">
+                    {% for text in errors.replace_period %}<li>{{ text }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+
+            <form class="users-form" method="post" action="{% url 'bulk_changes' %}">
+                {% csrf_token %}
+                <input type="hidden" name="kind" value="replace_period">
+
+                <label for="bulk-old">Кого заменяем</label>
+                <select id="bulk-old" name="old_teacher" required data-pick="teachers" data-pick-label="Кого заменяем">
+                    <option value="">— выберите преподавателя —</option>
+                    {% for teacher in teachers %}
+                        <option value="{{ teacher.pk }}"{% if values.old_teacher|stringformat:"s" == teacher.pk|stringformat:"s" %} selected{% endif %}>{{ teacher.teacher_name }}{% if teacher.teacher_tag %} ({{ teacher.teacher_tag.tag_name }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+
+                <label for="bulk-new">Кем заменяем</label>
+                <select id="bulk-new" name="new_teacher" required data-pick="teachers" data-pick-label="Кем заменяем"
+                        data-pick-from="replace_for=#bulk-old" data-pick-recent="off">
+                    <option value="">— выберите преподавателя —</option>
+                    {% for teacher in teachers %}
+                        <option value="{{ teacher.pk }}"{% if values.new_teacher|stringformat:"s" == teacher.pk|stringformat:"s" %} selected{% endif %}>{{ teacher.teacher_name }}{% if teacher.teacher_tag %} ({{ teacher.teacher_tag.tag_name }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+
+                <label for="bulk-first">С даты</label>
+                <input id="bulk-first" type="date" name="first" value="{{ values.first }}" min="{{ today_iso }}" required>
+
+                <label for="bulk-last">По дату (включительно)</label>
+                <input id="bulk-last" type="date" name="last" value="{{ values.last }}" min="{{ today_iso }}" required>
+
+                <button class="auth-button" type="submit">Поставить замены</button>
+            </form>
+        </section>
+
+    </div>
+</div>
+{% endblock %}

@@ -12,6 +12,7 @@ from .access import (
     user_role,
 )
 from .modes import MODE_DIARY, MODE_SCHEDULE, read_mode
+from .notifications import unread_count
 
 # Страницы, где кнопки «Назад» нет: это начало пути
 NO_BACK_PAGES = {"home", "login", "logout"}
@@ -21,18 +22,67 @@ def _group_schedule(kwargs):
     return reverse("group_schedule", kwargs={"group_id": kwargs["group_id"]})
 
 
+def _practice_of(kwargs):
+    """Страница практики, к которой относится практика студента."""
+    from .models import PracticeAssignment
+
+    practice_id = (
+        PracticeAssignment.objects.filter(pk=kwargs["assignment_id"])
+        .values_list("practice_id", flat=True).first()
+    )
+
+    if practice_id is None:
+        return reverse("practice_home")
+
+    return reverse("practice_detail", kwargs={"practice_id": practice_id})
+
+
 # Куда ведёт «Назад», если вернуться по истории браузера нельзя
 # (страницу открыли по прямой ссылке): логический «родитель» страницы
 BACK_PARENTS = {
     "group_schedule": lambda kwargs: reverse("groups"),
     "group_change": _group_schedule,
     "group_edit": _group_schedule,
+    "group_exams": _group_schedule,
     "group_card": lambda kwargs: reverse("groups"),
     "teacher_card": lambda kwargs: reverse("teachers"),
     "student_card": lambda kwargs: reverse("users"),
     "diary_group": lambda kwargs: reverse("diary_home"),
     "diary_journal": lambda kwargs: reverse("diary_home"),
-    "diary_journal_general": lambda kwargs: reverse("diary_home"),
+    "diary_finished": lambda kwargs: reverse("diary_home"),
+    "exam_event": lambda kwargs: reverse("diary_home"),
+    "practice_new": lambda kwargs: reverse("practice_home"),
+    "practice_companies": lambda kwargs: reverse("practice_home"),
+    "practice_edit": lambda kwargs: reverse(
+        "practice_detail", kwargs={"practice_id": kwargs["practice_id"]}
+    ),
+    "practice_detail": lambda kwargs: reverse("practice_home"),
+    "practice_work": _practice_of,
+    "practice_report": lambda kwargs: reverse(
+        "practice_work", kwargs={"assignment_id": kwargs["assignment_id"]}
+    ),
+    "exam_overview": lambda kwargs: reverse("groups"),
+    "my_journal": lambda kwargs: reverse("diary_home"),
+    "my_pair": lambda kwargs: reverse("my_journal"),
+    "my_all": lambda kwargs: reverse("my_journal"),
+    "student_all": lambda kwargs: reverse(
+        "student_journal", kwargs={"user_id": kwargs["user_id"]}
+    ),
+    "student_journal": lambda kwargs: reverse("diary_home"),
+    "student_pair": lambda kwargs: reverse(
+        "student_journal", kwargs={"user_id": kwargs["user_id"]}
+    ),
+    "import_home": lambda kwargs: reverse("workshop"),
+    "import_preview": lambda kwargs: reverse("import_home"),
+    "import_rollback": lambda kwargs: reverse("import_home"),
+    "elevator_home": lambda kwargs: reverse("workshop"),
+    "elevator_undo": lambda kwargs: reverse("elevator_home"),
+    "site_settings": lambda kwargs: reverse("workshop"),
+    "graduate_archive": lambda kwargs: reverse("workshop"),
+    "constructor_grades": lambda kwargs: reverse("workshop"),
+    "constructor_schedule": lambda kwargs: reverse("workshop"),
+    "constructor_rules": lambda kwargs: reverse("workshop"),
+    "teachers_load": lambda kwargs: reverse("teachers"),
     "calendar_year": lambda kwargs: reverse("calendar"),
 }
 
@@ -44,25 +94,43 @@ ZONES = (
     (
         "schedule",
         "Расписание",
-        {"groups", "group_schedule", "group_change", "group_edit", "overview"},
+        {
+            "groups", "group_schedule", "group_change", "group_edit",
+            "group_exams", "exam_overview", "overview",
+        },
     ),
     (
         "diary",
         "Дневник",
-        {"diary_home", "diary_group", "diary_journal", "diary_journal_general"},
+        {
+            "diary_home", "diary_group", "diary_journal",
+            "my_journal", "my_pair", "student_journal", "student_pair",
+            "diary_finished", "my_all", "student_all", "exam_event",
+        },
     ),
     (
         "common",
         "Общее",
         {
-            "teachers", "teacher_card", "student_card", "group_card",
+            "teachers", "teachers_load", "teacher_card", "student_card",
+            "group_card",
             "calendar", "calendar_year", "reference",
+            "practice_home", "practice_new", "practice_edit",
+            "practice_detail", "practice_work", "practice_report",
+            "practice_companies",
         },
     ),
     (
         "admin",
         "Управление",
-        {"users", "workshop", "workshop_export", "workshop_export_all"},
+        {
+            "users", "workshop", "workshop_export", "workshop_export_all",
+            "import_home", "import_preview", "import_rollback",
+            "elevator_home", "elevator_undo",
+            "site_settings", "graduate_archive",
+            "action_log", "constructor_home", "constructor_grades",
+            "constructor_schedule", "constructor_rules",
+        },
     ),
 )
 
@@ -130,7 +198,8 @@ def my_group(request):
     страница (подпись в шапке); nav_current — имя адреса для подсветки
     пункта меню; nav_can_journal — показывать журналы дневника;
     nav_back_url — запасной адрес кнопки «Назад» (её нет у гостя и на
-    начальных страницах).
+    начальных страницах); nav_unread — число непрочитанных уведомлений
+    (колокольчик в шапке).
     """
     user = getattr(request, "user", None)
 
@@ -146,6 +215,7 @@ def my_group(request):
             "nav_zone_label": None,
             "nav_current": None,
             "nav_can_journal": False,
+            "nav_unread": 0,
         }
 
     role = user_role(user)
@@ -171,4 +241,5 @@ def my_group(request):
         "nav_zone_label": zone_label,
         "nav_current": current,
         "nav_can_journal": role in (ROLE_TEACHER, ROLE_ADMIN),
+        "nav_unread": unread_count(user),
     }

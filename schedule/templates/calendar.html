@@ -12,33 +12,36 @@
 
         <div class="page-head-actions">
         <a class="date-nav-link"
-           href="{% url 'calendar_year' %}?year={{ year }}">
+           href="{% url 'calendar_year' %}?year={{ year }}{{ group_query }}">
             Годовой
         </a>
 
         <nav class="date-nav" aria-label="Месяцы">
             {% if prev %}
                 <a class="date-nav-link"
-                   href="?year={{ prev.year }}&amp;month={{ prev.month }}">
+                   href="?year={{ prev.year }}&amp;month={{ prev.month }}{{ group_query }}">
                     ← Назад
                 </a>
             {% endif %}
 
             {% if not is_current_month %}
-                <a class="date-nav-link" href="{% url 'calendar' %}">
+                <a class="date-nav-link" href="{% url 'calendar' %}{% if group_query %}?{{ group_query|slice:'1:' }}{% endif %}">
                     Сегодня
                 </a>
             {% endif %}
 
             {% if next %}
                 <a class="date-nav-link"
-                   href="?year={{ next.year }}&amp;month={{ next.month }}">
+                   href="?year={{ next.year }}&amp;month={{ next.month }}{{ group_query }}">
                     Вперёд →
                 </a>
             {% endif %}
         </nav>
         </div>
     </header>
+
+    {% url 'calendar' as calendar_url %}
+    {% include "calendar_group.html" with action=calendar_url hidden=hidden %}
 
     <table class="calendar-table">
         <thead>
@@ -53,9 +56,9 @@
             {% for week in calendar_weeks %}
                 <tr>
                     {% for cell in week %}
-                        <td class="calendar-cell{% if not cell.in_month %} is-other{% endif %}{% if cell.is_sunday %} is-sunday{% endif %}{% if cell.is_holiday %} is-holiday{% endif %}{% if cell.is_today %} is-today{% endif %}">
+                        <td class="calendar-cell{% if not cell.in_month %} is-other{% endif %}{% if cell.is_sunday %} is-sunday{% endif %}{% if cell.is_holiday %} is-holiday{% endif %}{% if cell.is_working %} is-working{% endif %}{% if cell.is_today %} is-today{% endif %}{% if cell.period_style %} has-period{% endif %}{% if cell.exam_tip %} has-exam{% endif %}"{% if cell.period_style %} style="{{ cell.period_style }}"{% endif %}>
                             <a href="{{ cell.url }}"
-                               {% if cell.is_holiday %}title="{{ cell.holiday_name|default:'Праздничный день' }}"{% elif cell.duty_title %}title="Дежурные. {{ cell.duty_title }}"{% endif %}
+                               {% if cell.exam_tip %}title="{{ cell.exam_tip }}{% if cell.period_tip %}. {{ cell.period_tip }}{% endif %}"{% elif cell.period_tip %}title="{{ cell.period_tip }}"{% elif cell.is_holiday %}title="{{ cell.holiday_name|default:'Праздничный день' }}"{% elif cell.is_working %}title="Рабочая суббота{% if cell.duty_title %}. Дежурные. {{ cell.duty_title }}{% endif %}"{% elif cell.duty_title %}title="Дежурные. {{ cell.duty_title }}"{% endif %}
                                {% if cell.is_today %}aria-current="date"{% endif %}>
                                 <span class="calendar-number">{{ cell.number }}</span>
                                 {% if cell.is_holiday %}
@@ -75,6 +78,10 @@
         <li><span class="legend-box is-today"></span> Сегодня</li>
         <li><span class="legend-box is-holiday"></span> Праздничный день</li>
         <li><span class="legend-box is-sunday"></span> Воскресенье</li>
+        {% if has_exams %}<li><span class="legend-box is-exam"></span> Экзамен, зачёт и другие события</li>{% endif %}
+        {% for item in period_legend %}
+            <li><span class="legend-box is-period" style="{{ item.style }}"></span> {{ item.name }}</li>
+        {% endfor %}
     </ul>
 
     {% if duty_rows %}
@@ -96,7 +103,7 @@
                             <tr>
                                 <th scope="row">{{ row.name }}</th>
                                 {% for teachers in row.cells %}
-                                    <td>{% for teacher in teachers %}{{ teacher.teacher_name|person }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                                    <td>{% for teacher in teachers %}{% include "teacher_link.html" with teacher_id=teacher.pk name=teacher.teacher_name %}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
                                 {% endfor %}
                             </tr>
                         {% endfor %}

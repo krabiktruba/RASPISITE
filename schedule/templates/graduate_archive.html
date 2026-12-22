@@ -1,0 +1,47 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="archive-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Кузня</p>
+            <h1>АРХИВ ВЫПУСКНИКОВ</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'workshop' %}">← В Кузню</a>
+            <a class="date-nav-link" href="{% url 'site_settings' %}">Срок хранения</a>
+        </div>
+    </header>
+
+    <p class="users-hint">
+        Здесь выпущенные группы: в переходе на следующий курс для них выбрано «Выпустить», к названию добавлен год. Студенты и оценки остаются у группы. Срок хранения — <b>{{ years }}</b> <span>лет после выпуска</span> (меняется в настройках). Сайт ничего не удаляет сам. Студент, который остался на второй год, переводится в другую группу на странице «Пользователи и роли», его оценки остаются при нём.
+    </p>
+
+    <section class="users-card">
+        {% if groups %}
+            {% if expired %}<p class="import-error"><span>Срок хранения вышел у групп:</span> {{ expired }}</p>{% endif %}
+            <div class="users-table-wrap">
+                <table class="users-table">
+                    <thead>
+                        <tr><th>Группа</th><th>Выпуск</th><th>Студентов</th><th>Хранить до</th><th>Срок</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for row in groups %}
+                            <tr{% if row.expired %} class="is-error"{% endif %}>
+                                <td><a href="{% url 'group_card' row.group.pk %}">{{ row.group.group_name }}</a></td>
+                                <td>{{ row.year }}</td>
+                                <td>{{ row.students }}</td>
+                                <td>{{ row.keep_until }}</td>
+                                <td>{% if row.expired %}вышел{% else %}хранится{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p>Выпущенных групп пока нет.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

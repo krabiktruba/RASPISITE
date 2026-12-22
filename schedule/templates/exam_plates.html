@@ -1,0 +1,17 @@
+{# Плашки экзаменационных событий дня: «Экзамен» по центру сверху, данные слева ниже #}
+{% for item in plates %}
+    <article class="exam-plate is-{{ item.kind }}">
+        <h3 class="exam-plate-title">{{ item.title }}</h3>
+        <dl class="exam-plate-data">
+            <div><dt>Предмет</dt><dd>{{ item.subject }}</dd></div>
+            {% if item.time %}<div><dt>Время</dt><dd>{{ item.time }}</dd></div>{% endif %}
+            {% if item.room %}<div><dt>Аудитория</dt><dd>{{ item.room }}</dd></div>{% endif %}
+            {% if item.examiner %}<div><dt>Экзаменатор</dt><dd>{{ item.examiner }}</dd></div>{% endif %}
+            {% if item.commission %}<div><dt>Комиссия</dt><dd>{{ item.commission }}</dd></div>{% endif %}
+            {% if item.note %}<div><dt>Примечание</dt><dd>{{ item.note }}</dd></div>{% endif %}
+        </dl>
+        {% if item.kind != "consult" and not no_link %}{% if user.is_staff or user.profile.role == "teacher" %}
+            <a class="exam-plate-link" href="{% url 'exam_event' item.id %}">Допуск и оценки</a>
+        {% endif %}{% endif %}
+    </article>
+{% endfor %}

@@ -1,4 +1,5 @@
 {% extends "main.html" %}
+{% load modelinks %}
 
 {% block content %}
 <div class="daily-page">
@@ -14,6 +15,7 @@
                 <a class="date-nav-link" href="{{ edit_url }}">Редактировать</a>
             {% endif %}
             {% if group %}
+                <a class="date-nav-link" href="{% url 'student_journal' user_id=student.pk %}">Журнал</a>
                 <a class="date-nav-link" href="{% url 'group_schedule' group_id=group.pk %}">Расписание</a>
             {% endif %}
         </div>
@@ -24,7 +26,7 @@
             <dt>Учится в группе</dt>
             <dd>
                 {% if group %}
-                    <a href="{% url 'group_card' group_id=group.pk %}">{{ group.group_name }}</a>
+                    <a href="{% group_href group.pk %}">{{ group.group_name }}</a>
                 {% else %}
                     <span class="users-hint">не назначена</span>
                 {% endif %}
@@ -35,7 +37,7 @@
             <dt>Куратор студента</dt>
             <dd>
                 {% if curator %}
-                    <a href="{% url 'teacher_card' teacher_id=curator.pk %}">{{ curator.teacher_name }}</a>
+                    <a href="{% teacher_href curator.pk %}">{{ curator.teacher_name }}</a>
                 {% else %}
                     <span class="users-hint">нет</span>
                 {% endif %}

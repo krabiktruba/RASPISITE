@@ -1,0 +1,136 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="elevator-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Кузня</p>
+            <h1>ПЕРЕВОД ГРУПП НА СЛЕДУЮЩИЙ КУРС</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'workshop' %}">← В Кузню</a>
+        </div>
+    </header>
+
+    <p class="users-hint">
+        Каждой группе меняются код и курс (ПО-107 → ПО-207). Студенты, оценки, предметы и расписание остаются у той же группы, ничего не архивируется. Обычно это делают в конце августа, перед новым учебным годом. Группа последнего курса по умолчанию остаётся как есть; чтобы освободить её код для приходящей группы (ПО-307 → ПО-407), выберите для неё «Выпустить»: к названию добавится год, а студенты и история останутся. Группу, которая целиком осталась на втором году, переключите на «Остаётся». Отдельных студентов-второгодников этот переход пока не учитывает.
+    </p>
+
+    <form method="post" class="elevator-form">
+        {% csrf_token %}
+        <input type="hidden" name="seen" value="{{ plan.signature }}">
+        {# Первая кнопка формы: Enter в поле не должен выполнять переход #}
+        <button type="submit" name="action" value="recheck" class="import-default" tabindex="-1" aria-hidden="true">Пересчитать</button>
+
+        <section class="users-card import-total{% if plan.problems %} is-error{% elif can_apply %} is-ok{% endif %}">
+            {% if plan.problems %}
+                <p><strong>Есть конфликты: переход выполнить нельзя.</strong> Оставьте конфликтующие группы на курсе или переименуйте их вручную.</p>
+                <ul class="workshop-report-list">
+                    {% for text in plan.problems %}<li>{{ text }}</li>{% endfor %}
+                </ul>
+            {% elif can_apply %}
+                <p><strong>Будет переведено групп: {{ plan.movers }}{% if plan.graduates %}, выпущено: {{ plan.graduates }}{% endif %}.</strong> Останется на месте: {{ plan.stayers }}.</p>
+            {% else %}
+                <p>Нет групп, которые можно перевести.</p>
+            {% endif %}
+        </section>
+
+        {% for block in blocks %}
+            <section class="users-card elevator-course">
+                <h2>{{ block.course }} курс</h2>
+                <div class="users-table-wrap">
+                    <table class="users-table elevator-table">
+                        <thead>
+                            <tr><th>Группа сейчас</th><th>Станет</th><th>Что сделать</th><th>Примечание</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for entry in block.entries %}
+                                <tr{% if entry.problem %} class="is-error"{% endif %}>
+                                    <td>{{ entry.old_name }}</td>
+                                    <td>
+                                        {% if entry.action == "move" %}
+                                            <strong>{{ entry.new_name }}</strong> ({{ entry.new_course }} курс)
+                                        {% elif entry.action == "graduate" %}
+                                            <strong>{{ entry.new_name }}</strong>
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if entry.can_move %}
+                                            <select name="act_{{ entry.group_id }}">
+                                                <option value="move"{% if entry.action == "move" %} selected{% endif %}>Перевести</option>
+                                                <option value="stay"{% if entry.action == "stay" %} selected{% endif %}>Остаётся</option>
+                                            </select>
+                                        {% elif entry.can_graduate %}
+                                            <select name="act_{{ entry.group_id }}">
+                                                <option value="stay"{% if entry.action == "stay" %} selected{% endif %}>Остаётся</option>
+                                                <option value="graduate"{% if entry.action == "graduate" %} selected{% endif %}>Выпустить</option>
+                                            </select>
+                                        {% else %}
+                                            Остаётся
+                                        {% endif %}
+                                    </td>
+                                    <td>{% if entry.problem %}<span class="import-error">{{ entry.problem }}</span>{% else %}{{ entry.note }}{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% empty %}
+            <section class="users-card"><p>Групп пока нет.</p></section>
+        {% endfor %}
+
+        {% if can_apply %}
+            <section class="users-card">
+                {% if recent %}
+                    <p class="import-error">Переход №{{ recent.pk }} уже выполнялся {{ recent.created_at|date:"d.m.Y" }}.</p>
+                    <label class="workshop-check">
+                        <input type="checkbox" name="again" value="1">
+                        <span>Да, переход нужен ещё раз, это не ошибка</span>
+                    </label>
+                {% endif %}
+                <label class="workshop-check">
+                    <input type="checkbox" name="confirm" value="1">
+                    <span>Я проверил список: перевести групп — {{ plan.movers }}{% if plan.graduates %}, выпустить — {{ plan.graduates }}{% endif %}</span>
+                </label>
+            </section>
+        {% endif %}
+
+        <div class="import-actions">
+            <button type="submit" name="action" value="recheck" class="date-nav-link">Пересчитать</button>
+            <button type="submit" name="action" value="apply" class="date-nav-link edit-link"{% if not can_apply %} disabled{% endif %}>Выполнить переход</button>
+        </div>
+    </form>
+
+    <section class="users-card">
+        <h2>Журнал переходов</h2>
+        {% if journal %}
+            <div class="users-table-wrap">
+                <table class="users-table import-journal">
+                    <thead><tr><th>№</th><th>Когда</th><th>Кто</th><th>Итог</th><th>Состояние</th><th></th></tr></thead>
+                    <tbody>
+                        {% for row in journal %}
+                            <tr>
+                                <td>{{ row.transition.pk }}</td>
+                                <td>{{ row.transition.created_at|date:"d.m.Y H:i" }}</td>
+                                <td>{{ row.transition.user_name }}</td>
+                                <td>{{ row.text }}</td>
+                                <td>
+                                    {% if row.transition.status == "applied" %}Выполнен{% else %}Отменён{% endif %}
+                                    {% if row.transition.status == "rolled_back" and row.transition.rollback_note %}<br><span class="users-hint">{{ row.transition.rollback_note }}</span>{% endif %}
+                                </td>
+                                <td>{% if row.can_undo %}<a href="{% url 'elevator_undo' transition_id=row.transition.pk %}">Отменить</a>{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="users-hint">Переходов пока не было.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

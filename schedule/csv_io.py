@@ -42,17 +42,15 @@ from datetime import datetime
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 from django.db.models import Prefetch
+from django.utils import timezone
 
 from .dates import WEEKDAY_NAMES
-from .group_names import check_group_name
-from .limits import BREAK_COUNT, FIRST_PAIR, LAST_PAIR
-from .rooms import clean_room, room_key
-from .weeks import (
-    WEEK_BY_NAME,
-    WEEK_EVERY,
-    WEEK_LABELS,
-    compatible as weeks_compatible,
+from .group_names import (
+    check_group_name,
+    number_owner,
+    owner_text,
 )
+from .limits import BREAK_COUNT, FIRST_PAIR, LAST_PAIR
 from .models import (
     BreakHours,
     Course,
@@ -66,6 +64,20 @@ from .models import (
     Teacher,
     TeacherTag,
     Weekday,
+)
+from .rooms import clean_room, room_key
+from .versions import current_start, current_starts
+from .weeks import (
+    MAX_SPLIT_CELLS_PER_DAY,
+    WEEK_BY_NAME,
+    WEEK_EVERY,
+    WEEK_LABELS,
+    WEEK_LOWER,
+    WEEK_UPPER,
+    split_limit_text,
+)
+from .weeks import (
+    compatible as weeks_compatible,
 )
 
 DELIMITER = ";"
@@ -112,7 +124,7 @@ def _number(data, column, low, high):
     try:
         number = int(raw)
     except ValueError:
-        raise RowError(f"«{column}» должно быть числом, а не «{raw}»")
+        raise RowError(f"«{column}» должно быть числом, а не «{raw}»") from None
 
     if not low <= number <= high:
         raise RowError(f"«{column}» должно быть от {low} до {high}")
@@ -161,12 +173,48 @@ def _group(name):
     )
 
 
-def _tag(model, value):
-    """Название -> тег нужной таблицы (создаётся при необходимости).
+def _faculty(value):
+    """Код или название -> факультет. Факультеты создаются только в Кузне."""
+    value = _clean(value)
 
-    model — GroupTag или TeacherTag; пусто -> None. Если такой тег уже есть,
-    берётся он (без учёта регистра).
+    found = GroupTag.objects.filter(code=value.upper()).first() or (
+        GroupTag.objects.filter(tag_name__iexact=value).first()
+    )
+
+    if found is None:
+        raise RowError(
+            f"факультета «{value}» нет (сначала создайте его в Кузне: "
+            f"код из двух букв, например ПО)"
+        )
+
+    return found
+
+
+def _faculty_of_name(name):
+    """Факультет по началу названия группы («ПО-207» → факультет с кодом ПО)."""
+    code = name[:2]
+
+    found = GroupTag.objects.filter(code=code).first()
+
+    if found is None:
+        raise RowError(
+            f"название «{name}»: факультета с кодом «{code}» нет "
+            f"(сначала создайте факультет в Кузне)"
+        )
+
+    return found
+
+
+def _tag(model, value):
+    """Название -> тег преподавателя (создаётся при необходимости).
+
+    Тег группы здесь не создаётся: факультет без кода невозможен, их заводят
+    только в Кузне. Пусто -> None. Если такой тег уже есть, берётся он
+    (без учёта регистра).
     """
+    if model is GroupTag:
+        raise TypeError("факультеты создаются только в Кузне")
+
     value = _clean(value)
 
     if not value:
@@ -272,7 +320,7 @@ def _export_groups():
             group.group_course_id,
             group.shift_id,
             group.group_curator.teacher_name if group.group_curator else "",
-            _tag_text(group.group_tag),
+            group.group_tag.tag_name,
         ]
         for group in Group.objects.select_related(
             "group_curator", "group_tag"
@@ -283,7 +331,7 @@ def _export_groups():
 def _export_pairs():
     rows = []
 
-    pairs = Pair.objects.select_related("teacher").prefetch_related(
+    pairs = Pair.objects.select_related("teacher", "faculty").prefetch_related(
         Prefetch("groups", queryset=Group.objects.order_by("group_name"))
     ).order_by("pair_name", "teacher__teacher_name", "pair_id")
 
@@ -291,12 +339,22 @@ def _export_pairs():
         names = [group.group_name for group in pair.groups.all()]
 
         for name in names or [""]:
-            rows.append([name, pair.pair_name, pair.teacher.teacher_name])
+            rows.append([
+                name, pair.pair_name, pair.teacher.teacher_name,
+                pair.faculty.code, pair.course_id,
+            ])
 
     return rows
 
 
 def _export_schedule():
+    """Расписание групп. У группы с несколькими версиями выгружается одна —
+    действующая сегодня (иначе ближайшая будущая, иначе последняя)."""
+    starts = current_starts(
+        list(Day.objects.values_list("group_id", flat=True).distinct()),
+        timezone.localdate(),
+    )
+
     return [
         [
             day.group.group_name,
@@ -312,6 +370,7 @@ def _export_schedule():
         ).order_by(
             "group__group_name", "weekday_id", "pair_number", "week"
         )
+        if starts.get(day.group_id) == day.valid_from
     ]
 
 
@@ -366,26 +425,38 @@ def _row_teachers(line, data, report, state):
     if count > 1:
         raise RowError(f"в базе несколько преподавателей «{name}»")
 
-    tag = _tag(TeacherTag, data["Тег"])
+    # None — столбца «Тег» в файле нет (умная загрузка): прежний тег остаётся
+    defaults = {}
 
-    _upsert(
-        Teacher,
-        {"teacher_name": name},
-        {"teacher_tag_id": tag.pk if tag else None},
-        report,
-    )
+    if data["Тег"] is not None:
+        tag = _tag(TeacherTag, data["Тег"])
+        defaults["teacher_tag_id"] = tag.pk if tag else None
+
+    _upsert(Teacher, {"teacher_name": name}, defaults, report)
 
 
 def _row_groups(line, data, report, state):
     name = _need(data, "Название", 100)
-    course_id = _number(data, "Курс", 1, 99)
-    shift_id = _number(data, "Смена", 1, 99)
-    curator_name = _clean(data["Куратор"])
 
     _duplicate(state, name, line)
 
     if Group.objects.filter(group_name=name).count() > 1:
         raise RowError(f"в базе несколько групп «{name}»")
+
+    existing = Group.objects.filter(group_name=name).first()
+
+    # None — столбца в файле нет (умная загрузка): у существующей группы
+    # значение остаётся прежним, у новой берётся обычное (смена 1, без
+    # куратора); курс новой группы в этом случае обязателен
+    if data["Курс"] is None and existing:
+        course_id = existing.group_course_id
+    else:
+        course_id = _number(data, "Курс", 1, 99)
+
+    if data["Смена"] is None:
+        shift_id = existing.shift_id if existing else 1
+    else:
+        shift_id = _number(data, "Смена", 1, 99)
 
     if not Course.objects.filter(pk=course_id).exists():
         raise RowError(f"курса {course_id} нет")
@@ -393,16 +464,43 @@ def _row_groups(line, data, report, state):
     if not Shift.objects.filter(pk=shift_id).exists():
         raise RowError(f"смены {shift_id} нет")
 
-    curator = _teacher(curator_name) if curator_name else None
-    tag = _tag(GroupTag, data["Тег"])
+    if data["Куратор"] is None:
+        curator_id = existing.group_curator_id if existing else None
+    else:
+        curator_name = _clean(data["Куратор"])
+        curator_id = _teacher(curator_name).pk if curator_name else None
 
-    # Новая группа обязана называться по образцу; уже существующая (в том
-    # числе со старым названием) загружается как раньше
-    if not Group.objects.filter(group_name=name).exists():
-        try:
-            check_group_name(name, course_id)
-        except ValueError as error:
-            raise RowError(f"название «{name}»: {error}")
+    # Название группы собирается из кода факультета, курса и номера, поэтому
+    # факультет берётся из названия. Столбец «Факультет» необязателен: если
+    # он есть, то обязан совпасть с названием
+    try:
+        check_group_name(name, course_id)
+    except ValueError as error:
+        raise RowError(f"название «{name}»: {error}") from None
+
+    faculty = _faculty_of_name(name)
+
+    if data["Факультет"] is not None and _clean(data["Факультет"]):
+        named = _faculty(data["Факультет"])
+
+        if named.pk != faculty.pk:
+            raise RowError(
+                f"факультет «{named.tag_name}» не совпадает с названием "
+                f"группы «{name}» (код {faculty.code})"
+            )
+
+    if existing is None:
+        number = int(name[4:])
+        owner = number_owner(course_id, number)
+
+        if owner is not None:
+            raise RowError(owner_text(owner, course_id, number))
+
+    elif existing.group_course_id != course_id and existing.pairs.exists():
+        raise RowError(
+            f"у группы «{name}» есть привязанные пары: курс сначала нужно "
+            f"оставить прежним"
+        )
 
     _upsert(
         Group,
@@ -410,8 +508,8 @@ def _row_groups(line, data, report, state):
         {
             "group_course_id": course_id,
             "shift_id": shift_id,
-            "group_curator_id": curator.pk if curator else None,
-            "group_tag_id": tag.pk if tag else None,
+            "group_curator_id": curator_id,
+            "group_tag_id": faculty.pk,
         },
         report,
     )
@@ -423,20 +521,58 @@ def _row_pairs(line, data, report, state):
     subject = _need(data, "Предмет", 150)
     teacher = _teacher(_need(data, "Преподаватель", 150))
 
+    # Факультет и курс пары — те же, что у её группы. Без группы их нужно
+    # написать в столбцах «Факультет» и «Курс»
+    faculty_text = _clean(data.get("Факультет") or "")
+    course_text = _clean(data.get("Курс") or "")
+
+    if group is not None:
+        faculty, course_id = group.group_tag, group.group_course_id
+
+        if faculty_text and _faculty(faculty_text).pk != faculty.pk:
+            raise RowError(
+                f"факультет «{faculty_text}» не совпадает с группой "
+                f"«{group.group_name}» (код {faculty.code})"
+            )
+
+        if course_text and int(_number(data, "Курс", 1, 99)) != course_id:
+            raise RowError(
+                f"курс {course_text} не совпадает с группой "
+                f"«{group.group_name}» ({course_id} курс)"
+            )
+    else:
+        if not faculty_text or not course_text:
+            raise RowError(
+                "у пары без группы нужны столбцы «Факультет» и «Курс»"
+            )
+
+        faculty = _faculty(faculty_text)
+        course_id = _number(data, "Курс", 1, 99)
+
+        if not Course.objects.filter(pk=course_id).exists():
+            raise RowError(f"курса {course_id} нет")
+
     _duplicate(
-        state, (group.pk if group else None, subject, teacher.pk), line
+        state,
+        (group.pk if group else None, subject, teacher.pk, faculty.pk,
+         course_id),
+        line,
     )
 
-    # Пара — это связка «предмет + преподаватель»; одна пара может быть
-    # привязана к нескольким группам. Существующее не трогаем, недостающее
-    # добавляем
+    # Пара — это связка «предмет + преподаватель + факультет + курс»; одна
+    # пара может быть привязана к нескольким группам. Существующее не
+    # трогаем, недостающее добавляем
     pair = Pair.objects.filter(
-        pair_name=subject, teacher=teacher
+        pair_name=subject, teacher=teacher, faculty=faculty,
+        course_id=course_id,
     ).order_by("pair_id").first()
     created = pair is None
 
     if created:
-        pair = Pair.objects.create(pair_name=subject, teacher=teacher)
+        pair = Pair.objects.create(
+            pair_name=subject, teacher=teacher, faculty=faculty,
+            course_id=course_id,
+        )
 
     if group is None:
         report["created" if created else "unchanged"] += 1
@@ -472,12 +608,20 @@ def _row_schedule(line, data, report, state):
         try:
             room = clean_room(data["Кабинет"])
         except ValidationError as exc:
-            raise RowError(f"«Кабинет»: {exc.messages[0]}")
+            raise RowError(f"«Кабинет»: {exc.messages[0]}") from None
 
         if room_key(room) == room_key(group.room):
             room = ""
 
     _duplicate(state, (group.pk, weekday_id, number, week), line)
+
+    # Загрузка правит версию, действующую сегодня (или ближайшую)
+    starts = state.setdefault("version_starts", {})
+
+    if group.pk not in starts:
+        starts[group.pk] = current_start(group.pk, timezone.localdate())
+
+    start = starts[group.pk]
 
     pair = Pair.objects.filter(
         groups=group, pair_name=subject, teacher=teacher
@@ -492,7 +636,8 @@ def _row_schedule(line, data, report, state):
 
     # В одной ячейке: либо пара «каждую неделю», либо верхняя и/или нижняя
     others = list(Day.objects.filter(
-        group=group, weekday_id=weekday_id, pair_number=number
+        group=group, weekday_id=weekday_id, pair_number=number,
+        valid_from=start,
     ).exclude(week=week))
 
     if any(
@@ -509,6 +654,27 @@ def _row_schedule(line, data, report, state):
             "одну строку с неделей «каждая»"
         )
 
+    # Не больше одной ячейки «верх/низ» в день. Новая разделённая ячейка
+    # не принимается, если у группы в этот день уже есть другая; строки уже
+    # разделённых ячеек (в том числе из старых файлов) загружаются как есть
+    if week != WEEK_EVERY and not any(
+        other.week != WEEK_EVERY for other in others
+    ) and not Day.objects.filter(
+        group=group, weekday_id=weekday_id, pair_number=number, week=week,
+        valid_from=start,
+    ).exists():
+        split_numbers = set(
+            Day.objects.filter(
+                group=group, weekday_id=weekday_id, valid_from=start,
+                week__in=(WEEK_UPPER, WEEK_LOWER),
+            ).exclude(pair_number=number).values_list("pair_number", flat=True)
+        )
+
+        if len(split_numbers) >= MAX_SPLIT_CELLS_PER_DAY:
+            raise RowError(split_limit_text(
+                WEEKDAY_NAMES[weekday_id], split_numbers | {number}
+            ))
+
     defaults = {"pair_id": pair.pk}
 
     if room is not None:
@@ -518,7 +684,7 @@ def _row_schedule(line, data, report, state):
         Day,
         {
             "group": group, "weekday_id": weekday_id,
-            "pair_number": number, "week": week,
+            "pair_number": number, "week": week, "valid_from": start,
         },
         defaults,
         report,
@@ -580,14 +746,20 @@ KINDS = {
     },
     "groups": {
         "title": "Группы",
-        "headers": ["Название", "Курс", "Смена", "Куратор", "Тег"],
+        "headers": ["Название", "Курс", "Смена", "Куратор", "Факультет"],
+        # Факультет виден из названия (ПО-207), столбец можно не писать
+        "optional": ["Факультет"],
         "export": _export_groups,
         "row": _row_groups,
         "after": None,
     },
     "pairs": {
         "title": "Пары",
-        "headers": ["Группа", "Предмет", "Преподаватель"],
+        "headers": [
+            "Группа", "Предмет", "Преподаватель", "Факультет", "Курс",
+        ],
+        # Факультет и курс берутся у группы; столбцы нужны для пар без группы
+        "optional": ["Факультет", "Курс"],
         "export": _export_pairs,
         "row": _row_pairs,
         "after": None,
@@ -816,7 +988,7 @@ def _read_rows(text, headers, max_rows=MAX_ROWS, optional=()):
                 raise ValueError(f"в файле больше {max_rows} строк")
 
     except csv.Error as exc:
-        raise ValueError(f"файл не похож на CSV ({exc})")
+        raise ValueError(f"файл не похож на CSV ({exc})") from None
 
     return rows
 
@@ -861,6 +1033,44 @@ def _diary_clear():
     Mark.objects.all().delete()
 
     return count
+
+
+def apply_rows(kind, rows, report):
+    """Выполняет строки набора внутри уже открытой транзакции.
+
+    rows — [(номер строки, {заголовок: значение})]. Ошибки и счётчики
+    накапливаются в report; откат или сохранение решает вызывающий. Общая
+    часть строгой загрузки CSV и умной загрузки (раунд 78).
+    """
+    spec = KINDS[kind]
+    state = {"seen": {}, "touched": set()}
+
+    for line, data in rows:
+        try:
+            # Своя точка отката у каждой строки: сбой одной строки
+            # не ломает проверку остальных
+            with transaction.atomic():
+                spec["row"](line, data, report, state)
+
+        except RowError as exc:
+            report["errors"].append(f"Строка {line}: {exc}.")
+
+        except DatabaseError as exc:
+            report["errors"].append(
+                f"Строка {line}: не удалось сохранить ({exc})."
+            )
+
+    if spec["after"] is not None and not report["errors"]:
+        spec["after"](report, state)
+
+
+def new_report(kind, dry_run=False):
+    """Пустой отчёт набора (для умной загрузки)."""
+    return _new_report(kind, dry_run)
+
+
+def ensure_weekdays():
+    _ensure_weekdays()
 
 
 def import_csv(kind, raw, dry_run=False, replace=False, confirmed=False):
@@ -909,8 +1119,6 @@ def import_csv(kind, raw, dry_run=False, replace=False, confirmed=False):
         report["fatal"] = "в файле нет строк с данными"
         return report
 
-    state = {"seen": {}, "touched": set()}
-
     try:
         with transaction.atomic():
             if kind == "schedule":
@@ -919,23 +1127,7 @@ def import_csv(kind, raw, dry_run=False, replace=False, confirmed=False):
             if replace:
                 report["deleted"] = _diary_clear()
 
-            for line, data in rows:
-                try:
-                    # Своя точка отката у каждой строки: сбой одной строки
-                    # не ломает проверку остальных
-                    with transaction.atomic():
-                        spec["row"](line, data, report, state)
-
-                except RowError as exc:
-                    report["errors"].append(f"Строка {line}: {exc}.")
-
-                except DatabaseError as exc:
-                    report["errors"].append(
-                        f"Строка {line}: не удалось сохранить ({exc})."
-                    )
-
-            if spec["after"] is not None and not report["errors"]:
-                spec["after"](report, state)
+            apply_rows(kind, rows, report)
 
             if report["errors"] or dry_run:
                 transaction.set_rollback(True)

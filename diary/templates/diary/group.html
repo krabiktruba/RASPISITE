@@ -75,6 +75,24 @@
 {{ lesson.description }}{% endif %}">
                                             <span class="diary-lesson-no">{{ lesson.number }} пара</span>
                                             <span class="diary-lesson-text">{{ lesson.subject }}</span>
+                                            {% if lesson.locked %}<span class="diary-locked" title="Предмет закрыт: оценки за этот семестр не меняются">закрыт</span>{% elif lesson.expired %}<span class="diary-locked" title="Срок правки оценок вышел: изменить может администратор">срок вышел</span>{% endif %}
+                                            <span class="diary-type" style="{{ lesson.type_style }}"{% if not lesson.editable %} title="{{ lesson.type_hint }}"{% endif %}>
+                                                {% if lesson.credit %}
+                                                    <span class="diary-type-bar"></span>
+                                                    <span class="diary-type-credit" title="Зачётный предмет: «З» — зачтено, «НЗ» — не зачтено">Зачёт</span>
+                                                {% elif lesson.editable %}
+                                                    <select class="diary-type-select" name="t_{{ lesson.name }}"
+                                                            aria-label="Тип оценок: {{ lesson.subject }}"
+                                                            title="{{ lesson.type_hint }}">
+                                                        {% for option in lesson.type_options %}
+                                                            <option value="{{ option.pk }}"{% if option.pk == lesson.type.pk %} selected{% endif %}>{{ option.name }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                    <input type="hidden" name="ot_{{ lesson.name }}" value="{{ lesson.type.pk }}">
+                                                {% else %}
+                                                    <span class="diary-type-bar"></span>
+                                                {% endif %}
+                                            </span>
                                         </th>
                                     {% endfor %}
                                 {% endfor %}
@@ -85,6 +103,7 @@
                                 <tr>
                                     <th scope="row" class="diary-student" title="{{ row.name }}">
                                         <a href="{% url 'student_card' user_id=row.user.pk %}">{{ row.name|person }}</a>
+                                        <a class="diary-student-journal" href="{% url 'student_journal' user_id=row.user.pk %}" title="Журнал студента" aria-label="Журнал студента">→</a>
                                     </th>
                                     {% for value in row.values %}
                                         <td class="diary-cell{% if value.kind %} mark-{{ value.kind }}{% endif %}{% if value.first_of_day %} is-first{% endif %}">

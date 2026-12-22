@@ -1,0 +1,117 @@
+{% extends "main.html" %}
+{% load people %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{% if mine %}Журнал{% else %}Журнал: {{ student_name }}{% endif %}</p>
+            <h1>{{ name }}</h1>
+        </div>
+
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{{ journal_url }}">← Все предметы</a>
+        </div>
+    </header>
+
+    <p class="sj-semester">
+        {% include "teacher_link.html" with teacher_id=teacher_id name=teacher %}{% for id, sub in substitutes %}{% if forloop.first %} · замены: {% else %}, {% endif %}{{ sub|person }}{% endfor %}
+        · {{ semester_label }}{% if credit %} · зачётный предмет{% endif %}
+    </p>
+
+    {% if description %}
+        <section class="users-card person-card sj-description">
+            <p>{{ description|linebreaksbr }}</p>
+        </section>
+    {% endif %}
+
+    <dl class="profile-facts cols-4 student-summary">
+        {% if credit %}
+            <div class="profile-fact">
+                <dt>Зачёт</dt>
+                <dd>{% if result.credit %}{{ result.credit_word|capfirst }}{% else %}<span class="users-hint">пока нет</span>{% endif %}</dd>
+            </div>
+        {% else %}
+            <div class="profile-fact">
+                <dt>Средний балл</dt>
+                <dd>{% if result.average is not None %}{{ result.average }}{% else %}<span class="users-hint">—</span>{% endif %}</dd>
+            </div>
+
+            <div class="profile-fact"{% if result.missing %} title="Нет оценок по типам: {{ result.missing|join:', ' }}"{% endif %}>
+                <dt>Итог по формуле</dt>
+                <dd>{% if result.final is not None %}{{ result.final }}{% if result.missing %}<span class="student-incomplete" aria-hidden="true">*</span>{% endif %}{% else %}<span class="users-hint">—</span>{% endif %}</dd>
+            </div>
+        {% endif %}
+
+        <div class="profile-fact">
+            <dt>Оценок</dt>
+            <dd>{{ result.scores }}</dd>
+        </div>
+
+        <div class="profile-fact">
+            <dt>Не был | Болел</dt>
+            <dd>{{ result.absent }}<span class="profile-sep">|</span>{{ result.ill }}</dd>
+        </div>
+
+        <div class="profile-fact">
+            <dt>Занятий прошло</dt>
+            <dd>{{ result.passed }}<span class="profile-sep">из</span>{{ result.held }}</dd>
+        </div>
+    </dl>
+
+    <nav class="sj-months" aria-label="Месяцы">
+        {% if previous_url %}
+            <a class="date-nav-link" href="{{ previous_url }}" title="{{ previous_label }}">←</a>
+        {% else %}
+            <span class="date-nav-link is-disabled" aria-hidden="true">←</span>
+        {% endif %}
+        <span class="date-nav-label">{{ chosen_label }}</span>
+        {% if following_url %}
+            <a class="date-nav-link" href="{{ following_url }}" title="{{ following_label }}">→</a>
+        {% else %}
+            <span class="date-nav-link is-disabled" aria-hidden="true">→</span>
+        {% endif %}
+
+        <span class="sj-months-list">
+            {% for month in months %}
+                <a class="sj-month{% if month.key == chosen %} is-current{% endif %}" href="{{ month.url }}">{{ month.label }}</a>
+            {% endfor %}
+            <a class="sj-month{% if chosen == all_months %} is-current{% endif %}" href="{{ all_url }}">Весь семестр</a>
+        </span>
+    </nav>
+
+    <div class="sj-scroll">
+        <table class="sj-table">
+            <thead>
+                {% if spans %}
+                    <tr class="sj-months-row">
+                        {% for span in spans %}
+                            <th colspan="{{ span.count }}" scope="colgroup">{{ span.label }}</th>
+                        {% endfor %}
+                    </tr>
+                {% endif %}
+                <tr>
+                    {% for column in columns %}
+                        <th scope="col" class="sj-date{% if column.is_future %} is-future{% endif %}{% if column.is_today %} is-today{% endif %}">
+                            <span class="sj-date-day">{{ column.date_label }}</span>
+                            <span class="sj-date-week">{{ column.weekday }}{% if column.show_number %} · {{ column.number }} пара{% endif %}</span>
+                            <span class="sj-strip" {% if column.mark.style %}style="{{ column.mark.style }}"{% endif %}></span>
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    {% for column in columns %}
+                        <td class="sj-cell{% if column.mark %} mark-{{ column.mark.kind }}{% endif %}{% if column.is_future %} is-future{% endif %}"{% if column.mark.title %} title="{{ column.mark.title }}"{% endif %}>{{ column.mark.text }}</td>
+                    {% endfor %}
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p class="users-hint student-hint">Цветная полоска под датой — тип оценки (наведи, чтобы увидеть название и вес). «Н» — не был, «Б» — болел, «З» / «НЗ» — зачтено / не зачтено; бледные колонки — занятия впереди.</p>
+
+</div>
+{% endblock %}

@@ -49,7 +49,7 @@
     {% if role == ROLE_TEACHER or role == ROLE_ADMIN %}
         <nav class="diary-subnav" aria-label="Журналы">
             <a class="date-nav-link" href="{% url 'diary_journal' %}">Журнал</a>
-            <a class="date-nav-link" href="{% url 'diary_journal_general' %}">Общий журнал</a>
+            <a class="date-nav-link" href="{% url 'diary_journal_general' %}">Все группы</a>
         </nav>
     {% endif %}
 
@@ -77,7 +77,7 @@
                             <span class="diary-lesson-main">
                                 <a href="{{ lesson.url }}">{{ lesson.subject }}</a>
                                 <span class="card-list-sep">&middot;</span>
-                                {{ lesson.group.group_name }}
+                                {% include "group_link.html" with group_id=lesson.group.pk name=lesson.group.group_name date_iso=day.isoformat %}
                                 {% if lesson.status_label %}
                                     <span class="role-badge">{{ lesson.status_label }}</span>
                                 {% endif %}

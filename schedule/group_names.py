@@ -46,3 +46,57 @@ def check_group_name(name, course_id=None):
         )
 
     return name
+
+
+# ---------------------------------------------------------------------------
+# Название собирается из факультета, курса и номера (раунд 86)
+# ---------------------------------------------------------------------------
+
+NUMBER_HINT = "Номер группы — число от 01 до 99."
+
+
+def parse_number(raw):
+    """«7», «07» → 7. Бросает ValueError с текстом для пользователя."""
+    text = str(raw if raw is not None else "").strip()
+
+    if not text.isdigit() or len(text) > 2 or not 1 <= int(text) <= 99:
+        raise ValueError(NUMBER_HINT)
+
+    return int(text)
+
+
+def make_name(code, course_id, number):
+    """ПО + 2 + 7 → «ПО-207»."""
+    return f"{code}-{course_id}{number:02d}"
+
+
+def suffix_of(name):
+    """Три цифры названия («ПО-207» → «207») или None."""
+    match = GROUP_NAME_RE.match(name or "")
+
+    return match.group(1) + match.group(2) if match else None
+
+
+def number_owner(course_id, number, exclude_pk=None):
+    """Группа, которая уже занимает этот номер, или None.
+
+    Три цифры (курс и номер) не повторяются у разных факультетов: ПО-207 и
+    ЮР-207 вместе быть не могут. А ПО-104 и ПО-204 — могут: курсы разные.
+    """
+    from .models import Group
+
+    owners = Group.objects.filter(
+        group_name__regex=rf"-{course_id}{number:02d}$"
+    )
+
+    if exclude_pk is not None:
+        owners = owners.exclude(pk=exclude_pk)
+
+    return owners.order_by("group_id").first()
+
+
+def owner_text(owner, course_id, number):
+    return (
+        f"Номер {course_id}{number:02d} уже занят группой "
+        f"{owner.group_name}: у разных факультетов номера не повторяются."
+    )

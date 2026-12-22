@@ -1,0 +1,36 @@
+{# Кнопки ячейки в режиме «перенос кликом». Выбранная пара: edit_form; ячейка: pair.target #}
+<div class="pair-actions pair-targets">
+    {% if pair.target == "source" %}
+        <span class="target-note is-source">выбрана</span>
+    {% elif pair.target == "free" %}
+        <form method="post" action="{% url 'group_change' group_id=group.group_id %}">
+            {% csrf_token %}
+            <input type="hidden" name="kind" value="move">
+            <input type="hidden" name="click" value="1">
+            <input type="hidden" name="date" value="{{ edit_form.slot }}">
+            <input type="hidden" name="number" value="{{ edit_form.number }}">
+            <input type="hidden" name="new_date" value="{{ day.iso }}">
+            <input type="hidden" name="new_number" value="{{ pair.number }}">
+            <button class="target-button" type="submit"
+                    title="Перенести пару сюда: {{ day.name }} {{ day.label }}, пара {{ pair.number }}">Сюда</button>
+        </form>
+    {% elif pair.target == "busy" %}
+        {% if pair.can_swap %}
+            <form method="post" action="{% url 'group_change' group_id=group.group_id %}">
+                {% csrf_token %}
+                <input type="hidden" name="kind" value="swap">
+                <input type="hidden" name="click" value="1">
+                <input type="hidden" name="date" value="{{ edit_form.slot }}">
+                <input type="hidden" name="number" value="{{ edit_form.number }}">
+                <input type="hidden" name="new_date" value="{{ day.iso }}">
+                <input type="hidden" name="new_number" value="{{ pair.number }}">
+                <button class="target-button is-swap" type="submit"
+                        title="Занято. Поменять местами: эта пара и выбранная обменяются слотами">⇅ Поменять</button>
+            </form>
+        {% else %}
+            <span class="target-note" title="Занято: на эту пару перенести нельзя">занято</span>
+        {% endif %}
+    {% else %}
+        <span class="target-note"{% if pair.target_reason %} title="{{ pair.target_reason }}"{% endif %}>—</span>
+    {% endif %}
+</div>

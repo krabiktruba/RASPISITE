@@ -1,0 +1,36 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="import-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Умная загрузка</p>
+            <h1>ОТКАТ ЗАГРУЗКИ №{{ batch.pk }}</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{{ back }}">← К журналу</a>
+        </div>
+    </header>
+
+    <section class="users-card">
+        {% if error %}
+            <p class="import-error">Откатить нельзя: {{ error }}</p>
+        {% else %}
+            <p>Загрузка от {{ batch.created_at|date:"d.m.Y H:i" }} ({{ batch.filenames }}).</p>
+            <p><strong>Будет удалено:</strong> {{ deleted|default:"ничего" }}.</p>
+            {% if result.restored %}<p>Вернётся прежнее значение у изменённых записей: {{ result.restored }}.</p>{% endif %}
+            {% if result.kept %}<p class="users-hint">Значения, которые после загрузки поменяли вручную, не тронуты: {{ result.kept }}.</p>{% endif %}
+            <p class="users-hint">Вместе с добавленными парами удалятся и оценки дневника, поставленные на них.</p>
+            <form method="post">
+                {% csrf_token %}
+                <label class="workshop-check">
+                    <input type="checkbox" name="confirm" value="1">
+                    <span>Да, откатить загрузку</span>
+                </label>
+                <button type="submit" class="date-nav-link edit-link">Откатить</button>
+            </form>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,132 @@
+{% extends "main.html" %}
+{% load static scale %}
+
+{% block scripts %}{{ block.super }}{% if is_admin %}<script src="{% static 'practice_companies.js' %}" defer></script>{% endif %}{% endblock %}
+
+{% block content %}
+<div class="daily-page" id="practice-detail-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{{ practice.group.group_name }} · {{ state_label }}</p>
+            <h1>{{ practice.name|upper }}</h1>
+        </div>
+        <div class="page-head-actions">
+            {% if is_admin %}
+                <a class="date-nav-link edit-link" href="{% url 'practice_edit' practice_id=practice.pk %}">Править практику</a>
+            {% endif %}
+            {% if can_export %}
+                <a class="date-nav-link" href="{% url 'practice_sheet_xlsx' practice_id=practice.pk %}">Ведомость (Excel)</a>
+            {% endif %}
+            <a class="date-nav-link" href="{% url 'practice_home' %}">← Все практики</a>
+        </div>
+    </header>
+
+    <section class="users-card practice-summary">
+        <dl class="practice-facts">
+            <div><dt>Даты</dt><dd>{{ practice.start_date|date:"d.m.Y" }} — {{ practice.end_date|date:"d.m.Y" }}</dd></div>
+            <div><dt>Руководитель от колледжа</dt><dd>{{ practice.supervisor.teacher_name|default:"не назначен" }}</dd></div>
+            {% if practice.note %}<div><dt>Примечание</dt><dd>{{ practice.note }}</dd></div>{% endif %}
+            {% if is_admin %}<div><dt>Без предприятия</dt><dd>{{ without_company }}</dd></div>{% endif %}
+        </dl>
+        {% if uncovered %}
+            <p class="users-hint exam-warn">В календаре у группы нет периода «Пары бледные» на {{ uncovered }} дн. практики (первый — {{ first_uncovered|date:"d.m.Y" }}). Добавь период в Кузне, иначе пары в эти дни не будут скрыты.</p>
+        {% endif %}
+    </section>
+
+    <form method="post" class="practice-sheet">
+        {% csrf_token %}
+        {% if is_admin %}
+            <datalist id="practice-companies">
+                {% for company in companies %}
+                    <option value="{{ company.name }}" data-address="{{ company.address }}" data-boss="{{ company.boss }}" data-post="{{ company.boss_post }}"></option>
+                {% endfor %}
+            </datalist>
+        {% endif %}
+        <section class="users-card" aria-labelledby="practice-students-title">
+            <h2 id="practice-students-title">{% if is_admin %}Студенты{% else %}Моя практика{% endif %}</h2>
+
+            {% if rows %}
+                {% if is_admin %}
+                    <div class="practice-rows">
+                        {% for row in rows %}
+                            <fieldset class="practice-row{% if row.outside %} is-outside{% endif %}">
+                                <legend>{{ row.name }}{% if row.outside %} <span class="users-hint">(уже не в группе)</span>{% endif %}{% if row.item and row.company %} · <a href="{% url 'practice_work' assignment_id=row.item.pk %}">дневник и отчёт</a> · <span class="practice-badge is-{{ row.report_state }}">{{ row.report_label }}</span>{% if row.score is not None %} <strong>{{ row.score }}</strong> <span class="users-hint">({{ row.score|five_point }})</span>{% endif %}{% endif %}</legend>
+                                <div class="practice-grid">
+                                    <label>Предприятие
+                                        <input type="text" name="company_{{ row.id }}" value="{{ row.company }}" maxlength="200" list="practice-companies" data-company autocomplete="off">
+                                    </label>
+                                    <label>Адрес
+                                        <input type="text" name="address_{{ row.id }}" value="{{ row.address }}" maxlength="200">
+                                    </label>
+                                    <label>Руководитель от предприятия
+                                        <input type="text" name="boss_{{ row.id }}" value="{{ row.boss }}" maxlength="150" placeholder="Фамилия И. О.">
+                                    </label>
+                                    <label>Должность
+                                        <input type="text" name="boss_post_{{ row.id }}" value="{{ row.boss_post }}" maxlength="100">
+                                    </label>
+                                    <label>Руководитель от колледжа
+                                        <select name="teacher_{{ row.id }}">
+                                            <option value="">как у практики{% if practice.supervisor %} ({{ practice.supervisor.teacher_name }}){% endif %}</option>
+                                            {% for teacher in teachers %}
+                                                <option value="{{ teacher.pk }}"{% if row.teacher_id == teacher.pk %} selected{% endif %}>{{ teacher.teacher_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </label>
+                                    <label>С
+                                        <input type="date" name="start_{{ row.id }}" value="{{ row.start }}" min="{{ practice.start_date|date:'Y-m-d' }}" max="{{ practice.end_date|date:'Y-m-d' }}">
+                                    </label>
+                                    <label>По
+                                        <input type="date" name="end_{{ row.id }}" value="{{ row.end }}" min="{{ practice.start_date|date:'Y-m-d' }}" max="{{ practice.end_date|date:'Y-m-d' }}">
+                                    </label>
+                                    <label>Примечание
+                                        <input type="text" name="note_{{ row.id }}" value="{{ row.note }}" maxlength="300">
+                                    </label>
+                                </div>
+                            </fieldset>
+                        {% endfor %}
+                    </div>
+                    <p class="users-hint">Выбери предприятие из списка или впиши новое: адрес и руководитель подставятся, если оно уже есть в <a href="{% url 'practice_companies' %}">справочнике</a>; новое туда попадёт само.</p>
+                    <div class="hours-actions">
+                        <button type="submit" class="date-nav-link edit-link">Сохранить</button>
+                        <a class="date-nav-link" href="{% url 'practice_companies' %}">Справочник предприятий</a>
+                    </div>
+                {% else %}
+                    <div class="table-scroll">
+                    <table class="exam-table practice-table">
+                        <thead>
+                            <tr>
+                                <th>Студент</th>
+                                <th>Предприятие</th>
+                                <th>Руководитель от предприятия</th>
+                                <th>Руководитель от колледжа</th>
+                                <th>Даты</th>
+                                <th>Дневник и отчёт</th>
+                                <th>Отчёт</th>
+                                <th>Оценка</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rows %}
+                                <tr>
+                                    <td>{{ row.name }}</td>
+                                    <td>{% if row.company %}{{ row.company }}{% if row.address %}<br><span class="users-hint">{{ row.address }}</span>{% endif %}{% else %}<span class="users-hint">ещё не назначено</span>{% endif %}</td>
+                                    <td>{{ row.boss|default:"—" }}{% if row.boss_post %}<br><span class="users-hint">{{ row.boss_post }}</span>{% endif %}</td>
+                                    <td>{{ row.supervisor.teacher_name|default:"—" }}</td>
+                                    <td>{{ row.start_date|date:"d.m.Y" }} — {{ row.end_date|date:"d.m.Y" }}</td>
+                                    <td>{% if row.item and row.company %}<a href="{% url 'practice_work' assignment_id=row.item.pk %}">Открыть</a>{% else %}<span class="users-hint">—</span>{% endif %}</td>
+                                    <td>{% if row.item and row.company %}<span class="practice-badge is-{{ row.report_state }}">{{ row.report_label }}</span>{% else %}—{% endif %}</td>
+                                    <td>{% if row.score is not None %}<strong>{{ row.score }}</strong> <span class="users-hint">({{ row.score|five_point }})</span>{% else %}—{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    </div>
+                {% endif %}
+            {% else %}
+                <p class="users-hint">{% if is_admin %}В группе нет студентов.{% else %}Для вас здесь пока ничего нет.{% endif %}</p>
+            {% endif %}
+        </section>
+    </form>
+</div>
+{% endblock %}

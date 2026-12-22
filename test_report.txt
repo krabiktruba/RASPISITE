@@ -1,0 +1,1314 @@
+Тестов: 3346; FAIL: 72; ERROR: 44; пропущено: 47
+
+======================================================================
+ERROR: test_the_transition_is_journaled_and_logged (diary.test_elevator.ApplyTests.test_the_transition_is_journaled_and_logged)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 229, in test_the_transition_is_journaled_and_logged
+    transition = GroupTransition.objects.get()
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_a_group_renamed_by_hand_is_not_touched (diary.test_elevator.UndoTests.test_a_group_renamed_by_hand_is_not_touched)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 341, in test_a_group_renamed_by_hand_is_not_touched
+    transition = self.done()
+                 ^^^^^^^^^^^
+  File "C:\RASPISITE\diary\test_elevator.py", line 305, in done
+    return GroupTransition.objects.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_a_second_undo_is_refused (diary.test_elevator.UndoTests.test_a_second_undo_is_refused)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 360, in test_a_second_undo_is_refused
+    transition = self.done()
+                 ^^^^^^^^^^^
+  File "C:\RASPISITE\diary\test_elevator.py", line 305, in done
+    return GroupTransition.objects.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_only_the_last_transition_can_be_undone (diary.test_elevator.UndoTests.test_only_the_last_transition_can_be_undone)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 351, in test_only_the_last_transition_can_be_undone
+    first = self.done()
+            ^^^^^^^^^^^
+  File "C:\RASPISITE\diary\test_elevator.py", line 305, in done
+    return GroupTransition.objects.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_the_page_shows_what_will_come_back (diary.test_elevator.UndoTests.test_the_page_shows_what_will_come_back)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 311, in test_the_page_shows_what_will_come_back
+    transition = self.done()
+                 ^^^^^^^^^^^
+  File "C:\RASPISITE\diary\test_elevator.py", line 305, in done
+    return GroupTransition.objects.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_undo_is_logged (diary.test_elevator.UndoTests.test_undo_is_logged)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 371, in test_undo_is_logged
+    transition = self.done()
+                 ^^^^^^^^^^^
+  File "C:\RASPISITE\diary\test_elevator.py", line 305, in done
+    return GroupTransition.objects.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_undo_needs_the_confirmation (diary.test_elevator.UndoTests.test_undo_needs_the_confirmation)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 334, in test_undo_needs_the_confirmation
+    transition = self.done()
+                 ^^^^^^^^^^^
+  File "C:\RASPISITE\diary\test_elevator.py", line 305, in done
+    return GroupTransition.objects.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_undo_restores_names_and_courses (diary.test_elevator.UndoTests.test_undo_restores_names_and_courses)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 320, in test_undo_restores_names_and_courses
+    transition = self.done()
+                 ^^^^^^^^^^^
+  File "C:\RASPISITE\diary\test_elevator.py", line 305, in done
+    return GroupTransition.objects.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.GroupTransition.DoesNotExist: GroupTransition matching query does not exist.
+
+======================================================================
+ERROR: test_a_credit_sheet (diary.test_exam_export.SheetTests.test_a_credit_sheet)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (68, 2026-10-20, 6, pass, null, 2026-12-17 07:49:03.352953+00, 2026-12-17 07:49:03.352953+00, 21, 123, null, 7).
+
+======================================================================
+ERROR: test_results_and_summary (diary.test_exam_export.SheetTests.test_results_and_summary)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (69, 2026-10-20, 6, score, 80, 2026-12-17 07:49:03.71696+00, 2026-12-17 07:49:03.71696+00, 21, 123, null, 6).
+
+======================================================================
+ERROR: test_the_entry_is_logged (diary.test_exam_results.AdmissionSaveTests.test_the_entry_is_logged)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_exam_results.py", line 693, in test_the_entry_is_logged
+    entry = ActionLog.objects.get()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 725, in get
+    raise self.model.MultipleObjectsReturned(
+schedule.models.ActionLog.MultipleObjectsReturned: get() returned more than one ActionLog -- it returned 2!
+
+======================================================================
+ERROR: test_the_final_grade_in_the_students_summary (diary.test_exam_results.BestOfTests.test_the_final_grade_in_the_students_summary)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (71, 2026-10-20, 6, score, 40, 2026-12-17 07:49:06.791956+00, 2026-12-17 07:49:06.791956+00, 27, 147, null, 6).
+
+======================================================================
+ERROR: test_adding_and_removing_through_the_page (diary.test_exam_results.PageTests.test_adding_and_removing_through_the_page)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (85, 2026-10-20, 6, score, 20, 2026-12-17 07:49:09.106955+00, 2026-12-17 07:49:09.106955+00, 33, 171, null, 6).
+
+======================================================================
+ERROR: test_the_retake_page_lists_candidates_for_the_admin_only (diary.test_exam_results.PageTests.test_the_retake_page_lists_candidates_for_the_admin_only)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (87, 2026-10-20, 6, score, 20, 2026-12-17 07:49:10.693952+00, 2026-12-17 07:49:10.693952+00, 33, 171, null, 6).
+
+======================================================================
+ERROR: test_a_credit_event (diary.test_exam_results.PairResultTests.test_a_credit_event)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (88, 2026-10-20, 6, fail, null, 2026-12-17 07:49:11.248949+00, 2026-12-17 07:49:11.248949+00, 35, 179, null, 7).
+
+======================================================================
+ERROR: test_an_exam_counts_without_a_lesson (diary.test_exam_results.PairResultTests.test_an_exam_counts_without_a_lesson)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (89, 2026-10-20, 6, score, 80, 2026-12-17 07:49:11.26895+00, 2026-12-17 07:49:11.26895+00, 35, 179, null, 6).
+
+======================================================================
+ERROR: test_exam_absence_is_not_a_missed_lesson (diary.test_exam_results.PairResultTests.test_exam_absence_is_not_a_missed_lesson)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (90, 2026-10-20, 6, absent, null, 2026-12-17 07:49:11.283951+00, 2026-12-17 07:49:11.283951+00, 35, 179, null, 6).
+
+======================================================================
+ERROR: test_other_students_are_not_mixed_in (diary.test_exam_results.PairResultTests.test_other_students_are_not_mixed_in)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (91, 2026-10-20, 6, score, 80, 2026-12-17 07:49:11.308953+00, 2026-12-17 07:49:11.308953+00, 35, 179, null, 6).
+
+======================================================================
+ERROR: test_the_better_of_exam_and_retake (diary.test_exam_results.PairResultTests.test_the_better_of_exam_and_retake)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (93, 2026-10-20, 6, score, 40, 2026-12-17 07:49:11.416957+00, 2026-12-17 07:49:11.416957+00, 35, 179, null, 6).
+
+======================================================================
+ERROR: test_a_credit_failure (diary.test_exam_results.RetakeTests.test_a_credit_failure)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (94, 2026-10-21, 6, fail, null, 2026-12-17 07:49:11.803955+00, 2026-12-17 07:49:11.803955+00, 37, 187, null, 7).
+
+======================================================================
+ERROR: test_a_student_with_a_good_result_is_refused (diary.test_exam_results.RetakeTests.test_a_student_with_a_good_result_is_refused)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (95, 2026-10-20, 6, score, 90, 2026-12-17 07:49:11.832952+00, 2026-12-17 07:49:11.832952+00, 37, 188, null, 6).
+
+======================================================================
+ERROR: test_adding (diary.test_exam_results.RetakeTests.test_adding)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (96, 2026-10-20, 6, score, 30, 2026-12-17 07:49:11.854967+00, 2026-12-17 07:49:11.854967+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_adding_twice_changes_nothing (diary.test_exam_results.RetakeTests.test_adding_twice_changes_nothing)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (97, 2026-10-20, 6, score, 30, 2026-12-17 07:49:11.875956+00, 2026-12-17 07:49:11.875956+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_events_after_the_retake_are_ignored (diary.test_exam_results.RetakeTests.test_events_after_the_retake_are_ignored)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (98, 2026-10-29, 6, score, 10, 2026-12-17 07:49:11.897956+00, 2026-12-17 07:49:11.897956+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_low_absent_and_refused_students_are_candidates (diary.test_exam_results.RetakeTests.test_low_absent_and_refused_students_are_candidates)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (99, 2026-10-20, 6, score, 30, 2026-12-17 07:49:11.917948+00, 2026-12-17 07:49:11.917948+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_only_one_retake_per_subject (diary.test_exam_results.RetakeTests.test_only_one_retake_per_subject)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (100, 2026-10-20, 6, score, 30, 2026-12-17 07:49:12.215955+00, 2026-12-17 07:49:12.215955+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_removing (diary.test_exam_results.RetakeTests.test_removing)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (101, 2026-10-20, 6, score, 30, 2026-12-17 07:49:12.300961+00, 2026-12-17 07:49:12.300961+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_removing_with_a_result_is_refused (diary.test_exam_results.RetakeTests.test_removing_with_a_result_is_refused)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (102, 2026-10-20, 6, score, 30, 2026-12-17 07:49:12.342957+00, 2026-12-17 07:49:12.342957+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_the_border_is_the_rule_value (diary.test_exam_results.RetakeTests.test_the_border_is_the_rule_value)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (103, 2026-10-20, 6, score, 49, 2026-12-17 07:49:12.413953+00, 2026-12-17 07:49:12.413953+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_the_latest_event_decides (diary.test_exam_results.RetakeTests.test_the_latest_event_decides)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (104, 2026-10-20, 6, score, 30, 2026-12-17 07:49:12.436957+00, 2026-12-17 07:49:12.436957+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_the_retake_result_beats_a_low_exam (diary.test_exam_results.RetakeTests.test_the_retake_result_beats_a_low_exam)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (105, 2026-10-20, 6, score, 30, 2026-12-17 07:49:12.459962+00, 2026-12-17 07:49:12.459962+00, 37, 187, null, 6).
+
+======================================================================
+ERROR: test_a_not_admitted_student_with_a_result_can_still_be_corrected (diary.test_exam_results.RowTests.test_a_not_admitted_student_with_a_result_can_still_be_corrected)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (107, 2026-10-20, 6, score, 30, 2026-12-17 07:49:13.13495+00, 2026-12-17 07:49:13.13495+00, 39, 195, null, 6).
+
+======================================================================
+ERROR: test_the_result_is_attached (diary.test_exam_results.RowTests.test_the_result_is_attached)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (108, 2026-10-20, 6, score, 77, 2026-12-17 07:49:13.285952+00, 2026-12-17 07:49:13.285952+00, 39, 195, null, 6).
+
+======================================================================
+ERROR: test_a_regular_mark_of_that_day_is_left_alone (diary.test_exam_results.SaveResultsTests.test_a_regular_mark_of_that_day_is_left_alone)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (110, 2026-10-20, 6, score, 10, 2026-12-17 07:49:15.554134+00, 2026-12-17 07:49:15.554134+00, 45, 219, null, null).
+
+======================================================================
+ERROR: test_the_slot_avoids_an_existing_mark (diary.test_exam_results.SaveResultsTests.test_the_slot_avoids_an_existing_mark)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "DiaryMark" нарушает ограничение-проверку "diary_mark_pair_number"
+DETAIL:  Ошибочная строка содержит (119, 2026-10-20, 6, score, 10, 2026-12-17 07:49:16.171138+00, 2026-12-17 07:49:16.171138+00, 45, 219, null, null).
+
+======================================================================
+ERROR: test_deleting_the_examiner_keeps_the_event (diary.test_exams.ModelTests.test_deleting_the_examiner_keeps_the_event)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_exams.py", line 140, in test_deleting_the_examiner_keeps_the_event
+    self.other_teacher.delete()
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\base.py", line 1332, in delete
+    collector.collect([self], keep_parents=keep_parents)
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\deletion.py", line 385, in collect
+    raise ProtectedError(
+django.db.models.deletion.ProtectedError: ("Cannot delete some instances of model 'Teacher' because they are referenced through protected foreign keys: 'Pair.teacher'.", {<Pair: Физика>})
+
+======================================================================
+ERROR: test_complete_formula_has_no_star (diary.test_grading.StudentWeightedSummaryTests.test_complete_formula_has_no_star)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  новая строка в отношении "Day" нарушает ограничение-проверку "day_pair_number_range"
+DETAIL:  Ошибочная строка содержит (57, 5, , 0, 163, 73, 1, 2000-01-01, null).
+
+======================================================================
+ERROR: test_curator_and_admin_see_all_marks_of_the_group (diary.tests.JournalAveragesTests.test_curator_and_admin_see_all_marks_of_the_group)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  повторяющееся значение ключа нарушает ограничение уникальности "unique_group_weekday_pair_week_from"
+DETAIL:  Ключ "("group", weekday, pair_number, week, valid_from)=(412, 2, 1, 0, 2000-01-01)" уже существует.
+
+======================================================================
+ERROR: test_mark_set_by_the_teacher_is_his_even_in_a_foreign_pair (diary.tests.JournalAveragesTests.test_mark_set_by_the_teacher_is_his_even_in_a_foreign_pair)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  повторяющееся значение ключа нарушает ограничение уникальности "unique_group_weekday_pair_week_from"
+DETAIL:  Ключ "("group", weekday, pair_number, week, valid_from)=(412, 2, 1, 0, 2000-01-01)" уже существует.
+
+======================================================================
+ERROR: test_teacher_sees_only_his_own_lessons (diary.tests.JournalAveragesTests.test_teacher_sees_only_his_own_lessons)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  повторяющееся значение ключа нарушает ограничение уникальности "unique_group_weekday_pair_week_from"
+DETAIL:  Ключ "("group", weekday, pair_number, week, valid_from)=(412, 2, 1, 0, 2000-01-01)" уже существует.
+
+======================================================================
+ERROR: test_busy_substitute_leaves_the_pair_without_replacement (schedule.test_bulk.ReplacePeriodTests.test_busy_substitute_leaves_the_pair_without_replacement)
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+django.db.utils.IntegrityError: ОШИБКА:  повторяющееся значение ключа нарушает ограничение уникальности "unique_group_weekday_pair_week_from"
+DETAIL:  Ключ "("group", weekday, pair_number, week, valid_from)=(493, 1, 3, 0, 2000-01-01)" уже существует.
+
+======================================================================
+ERROR: test_creation_is_logged (schedule.test_memos.CreateTests.test_creation_is_logged)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_memos.py", line 605, in test_creation_is_logged
+    row = ActionLog.objects.get(object_type="Записка")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\query.py", line 722, in get
+    raise self.model.DoesNotExist(
+schedule.models.ActionLog.DoesNotExist: ActionLog matching query does not exist.
+
+======================================================================
+ERROR: test_silly_queries_do_not_break (schedule.test_picker.GroupSearchTests.test_silly_queries_do_not_break) (query='\x00')
+    results = compiler.execute_sql(
+              ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\sql\compiler.py", line 1643, in execute_sql
+    cursor.execute(sql, params)
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\backends\utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: A string literal cannot contain NUL (0x00) characters.
+
+======================================================================
+ERROR: test_teacher_removal_removes_duty (schedule.tests.DutyTests.test_teacher_removal_removes_duty)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 9453, in test_teacher_removal_removes_duty
+    self.teacher.delete()
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\base.py", line 1332, in delete
+    collector.collect([self], keep_parents=keep_parents)
+  File "C:\RASPISITE\venv\Lib\site-packages\django\db\models\deletion.py", line 385, in collect
+    raise ProtectedError(
+django.db.models.deletion.ProtectedError: ("Cannot delete some instances of model 'Teacher' because they are referenced through protected foreign keys: 'Pair.teacher'.", {<Pair: Математика>})
+
+======================================================================
+FAIL: test_a_second_run_soon_after_needs_the_second_tick (diary.test_elevator.ApplyTests.test_a_second_run_soon_after_needs_the_second_tick)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 276, in test_a_second_run_soon_after_needs_the_second_tick
+    self.assertContains(response, "уже выполнялся недавно")
+AssertionError: False is not true : Couldn't find 'уже выполнялся недавно' in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_apply_renames_and_moves_up_and_keeps_everything_else (diary.test_elevator.ApplyTests.test_apply_renames_and_moves_up_and_keeps_everything_else)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 209, in test_apply_renames_and_moves_up_and_keeps_everything_else
+    self.assertRedirects(response, self.url(), fetch_redirect_response=False)
+AssertionError: 200 != 302 : Response didn't redirect as expected: Response code was 200 (expected 302)
+
+======================================================================
+FAIL: test_group_changes_appear_in_the_action_log (diary.test_elevator.ApplyTests.test_group_changes_appear_in_the_action_log)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 296, in test_group_changes_appear_in_the_action_log
+    self.assertTrue(
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_without_the_confirmation_nothing_changes (diary.test_elevator.ApplyTests.test_without_the_confirmation_nothing_changes)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 251, in test_without_the_confirmation_nothing_changes
+    self.assertContains(response, "галочку подтверждения")
+AssertionError: False is not true : Couldn't find 'галочку подтверждения' in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_graduating_the_last_course_frees_the_code (diary.test_elevator.PlanTests.test_graduating_the_last_course_frees_the_code)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 140, in test_graduating_the_last_course_frees_the_code
+    self.assertEqual(plan["problems"], [])
+AssertionError: Lists differ: ['ПО-307: после перехода название «ПО-407»[77 chars]ть»'] != []
+First list contains 1 additional elements.
+First extra element 0:
+'ПО-307: после перехода название «ПО-407» совпало бы с другой группой: это выпускная группа, выберите для неё «Выпустить»'
++ []
+- ['ПО-307: после перехода название «ПО-407» совпало бы с другой группой: это '
+-  'выпускная группа, выберите для неё «Выпустить»']
+
+======================================================================
+FAIL: test_keeping_both_back_is_fine (diary.test_elevator.PlanTests.test_keeping_both_back_is_fine)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_elevator.py", line 159, in test_keeping_both_back_is_fine
+    self.assertEqual(plan["problems"], [])
+AssertionError: Lists differ: ['ПО-307: после перехода название «ПО-407»[77 chars]ть»'] != []
+First list contains 1 additional elements.
+First extra element 0:
+'ПО-307: после перехода название «ПО-407» совпало бы с другой группой: это выпускная группа, выберите для неё «Выпустить»'
++ []
+- ['ПО-307: после перехода название «ПО-407» совпало бы с другой группой: это '
+-  'выпускная группа, выберите для неё «Выпустить»']
+
+======================================================================
+FAIL: test_creating_scores (diary.test_exam_results.SaveResultsTests.test_creating_scores)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_exam_results.py", line 459, in test_creating_scores
+    self.assertEqual(anna.pair_number, 6)
+AssertionError: 4 != 6
+
+======================================================================
+FAIL: test_menu_link_only_for_admin (diary.test_grade_types.ConstructorPageTests.test_menu_link_only_for_admin)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_grade_types.py", line 356, in test_menu_link_only_for_admin
+    self.assertNotContains(self.open(self.teacher_user), f'href="{url}"')
+AssertionError: 403 != 200 : Couldn't retrieve content: Response code was 403 (expected 200)
+
+======================================================================
+FAIL: test_old_form_without_the_field_keeps_the_type (diary.test_grading.PairGradingFormTests.test_old_form_without_the_field_keeps_the_type)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_grading.py", line 297, in test_old_form_without_the_field_keeps_the_type
+    self.assertTrue(form.is_valid(), form.errors)
+AssertionError: False is not true : <ul class="errorlist"><li>groups<ul class="errorlist" id="id_groups_error"><li>Пара стоит в расписании группы А-01: сначала уберите её из расписания, затем отвяжите.</li></ul></li></ul>
+
+======================================================================
+FAIL: test_credit_marks_show_with_titles_and_classes (diary.test_grading.StudentWeightedSummaryTests.test_credit_marks_show_with_titles_and_classes)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_grading.py", line 697, in test_credit_marks_show_with_titles_and_classes
+    self.assertContains(response, 'title="Зачёт')
+AssertionError: False is not true : Couldn't find 'title="Зачёт' in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_grade_codes_stay_the_same (diary.test_language.KazakhPagesTests.test_grade_codes_stay_the_same)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_language.py", line 124, in test_grade_codes_stay_the_same
+    self.assertEqual(response.status_code, 200)
+AssertionError: 302 != 200
+
+======================================================================
+FAIL: test_a_partial_period_counts_the_rest (diary.test_practice.CheckTests.test_a_partial_period_counts_the_rest)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_practice.py", line 228, in test_a_partial_period_counts_the_rest
+    self.assertIn("5 дн.", self.check()[1][0])
+AssertionError: '5 дн.' not found in 'В календаре у группы нет периода «Пары бледные» на 6 дн. этой практики (первый — 07.11.2026). Добавь период практики в Кузне, иначе пары в эти дни не будут скрыты.'
+
+======================================================================
+FAIL: test_warning_without_a_period (diary.test_practice.CheckTests.test_warning_without_a_period)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_practice.py", line 217, in test_warning_without_a_period
+    self.assertIn("10 дн.", warnings[0])
+AssertionError: '10 дн.' not found in 'В календаре у группы нет периода «Пары бледные» на 11 дн. этой практики (первый — 02.11.2026). Добавь период практики в Кузне, иначе пары в эти дни не будут скрыты.'
+
+======================================================================
+FAIL: test_the_admin_sees_the_editable_table (diary.test_practice.DetailTests.test_the_admin_sees_the_editable_table)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_practice.py", line 826, in test_the_admin_sees_the_editable_table
+    self.assertEqual(response.context["uncovered"], 10)
+AssertionError: 11 != 10
+
+======================================================================
+FAIL: test_empty_start_means_from_the_beginning (diary.test_schedule_versions.EditorTests.test_empty_start_means_from_the_beginning)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_schedule_versions.py", line 560, in test_empty_start_means_from_the_beginning
+    self.assertEqual(spans(self.gid), [(SCHEDULE_FROM, None, 1)])
+AssertionError: Lists differ: [(datetime.date(2026, 9, 1), None, 1)] != [(datetime.date(2000, 1, 1), None, 1)]
+First differing element 0:
+(datetime.date(2026, 9, 1), None, 1)
+(datetime.date(2000, 1, 1), None, 1)
+- [(datetime.date(2026, 9, 1), None, 1)]
+?                   ^^  ^
++ [(datetime.date(2000, 1, 1), None, 1)]
+?                   ^^  ^
+
+======================================================================
+FAIL: test_who_and_when_are_kept (diary.test_site_settings_pages.SettingsPageTests.test_who_and_when_are_kept)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_site_settings_pages.py", line 83, in test_who_and_when_are_kept
+    self.assertTrue(row.updated_by)
+AssertionError: '' is not true
+
+======================================================================
+FAIL: test_nothing_is_saved_when_one_table_has_an_error (diary.test_smart_import.ApplyTests.test_nothing_is_saved_when_one_table_has_an_error)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_smart_import.py", line 279, in test_nothing_is_saved_when_one_table_has_an_error
+    self.assertEqual(response.status_code, 200)
+AssertionError: 302 != 200
+
+======================================================================
+FAIL: test_apply_is_blocked_while_a_question_is_open (diary.test_smart_import_ai.QuestionTests.test_apply_is_blocked_while_a_question_is_open)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_smart_import_ai.py", line 156, in test_apply_is_blocked_while_a_question_is_open
+    self.assertContains(response, "ответьте на вопросы")
+AssertionError: 302 != 200 : Couldn't retrieve content: Response code was 302 (expected 200)
+
+======================================================================
+FAIL: test_other_weeks_are_not_checked (diary.test_workload.ChangeWarningTests.test_other_weeks_are_not_checked)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_workload.py", line 491, in test_other_weeks_are_not_checked
+    self.assertEqual(change_warnings([date(2026, 11, 3)]), [])
+AssertionError: Lists differ: ['Иванов И. И.: 02.11 (понедельник): 3\xa0пар при пределе 2'] != []
+First list contains 1 additional elements.
+First extra element 0:
+'Иванов И. И.: 02.11 (понедельник): 3\xa0пар при пределе 2'
+- ['Иванов И. И.: 02.11 (понедельник): 3\xa0пар при пределе 2']
++ []
+
+======================================================================
+FAIL: test_changes_are_logged (diary.test_workload.RuleModelTests.test_changes_are_logged)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\test_workload.py", line 288, in test_changes_are_logged
+    self.assertIn("Правила нагрузки", entry.summary)
+AssertionError: 'Правила нагрузки' not found in 'Изменено: правила нагрузки «преподавателей»'
+
+======================================================================
+FAIL: test_home_opens_for_logged_in_user (diary.tests.DiaryHookupTests.test_home_opens_for_logged_in_user)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 205, in test_home_opens_for_logged_in_user
+    self.assertTemplateUsed(response, "diary/index.html")
+AssertionError: False is not true : Template 'diary/index.html' was not a template used to render the response. Actual template(s) used: diary/student.html, main.html
+
+======================================================================
+FAIL: test_tests_build_diary_tables_from_models (diary.tests.DiaryHookupTests.test_tests_build_diary_tables_from_models)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 189, in test_tests_build_diary_tables_from_models
+    self.assertIn("diary", settings.MIGRATION_MODULES)
+AssertionError: 'diary' not found in {}
+
+======================================================================
+FAIL: test_future_days_have_no_inputs (diary.tests.GroupDiaryPageTests.test_future_days_have_no_inputs)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 699, in test_future_days_have_no_inputs
+    self.assertNotContains(response, "Сохранить")
+AssertionError: 1 != 0 :'Сохранить' unexpectedly found in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_page_has_form_csrf_and_one_save_button (diary.tests.GroupDiaryPageTests.test_page_has_form_csrf_and_one_save_button)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 798, in test_page_has_form_csrf_and_one_save_button
+    self.assertContains(response, "Сохранить", count=1)
+AssertionError: 2 != 1 : Found 2 instances of 'Сохранить' (expected 1) in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_group_without_lessons_still_counts_students (diary.tests.JournalAllGroupsTests.test_group_without_lessons_still_counts_students)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 3342, in test_group_without_lessons_still_counts_students
+    self.assertEqual(self.stats(response)["А-01"]["lessons"], 0)
+AssertionError: 1 != 0
+
+======================================================================
+FAIL: test_page_shows_the_table_and_keeps_the_mode_in_links (diary.tests.JournalAveragesTests.test_page_shows_the_table_and_keeps_the_mode_in_links)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 2388, in test_page_shows_the_table_and_keeps_the_mode_in_links
+    self.assertIn('name="avg" value="1" checked', html)
+AssertionError: 'name="avg" value="1" checked' not found in '<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</
+
+======================================================================
+FAIL: test_scores_are_read_with_one_query (diary.tests.JournalAveragesTests.test_scores_are_read_with_one_query)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 2484, in test_scores_are_read_with_one_query
+    self.assertEqual(len(marks), 1)
+AssertionError: 2 != 1
+
+======================================================================
+FAIL: test_groups_are_told_apart_by_gray_and_white_stripes (diary.tests.JournalDesignTests.test_groups_are_told_apart_by_gray_and_white_stripes)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 3122, in test_groups_are_told_apart_by_gray_and_white_stripes
+    self.assertIn(
+AssertionError: '.journal-grid tr.journal-stripe-b td,\n.journal-grid tr.journal-stripe-b th {\n    background: #eceef2;' not found in '* {\n    box-sizing: border-box;\n}\n\nhtml,\nbody {\n    margin: 0;\n    min-height: 100%;\n}\n\nbody {\n    font-family: Arial, sans-serif;\n    background: var(-
+
+======================================================================
+FAIL: test_css_has_gray_table_and_dividers (diary.tests.JournalExportTests.test_css_has_gray_table_and_dividers)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 3047, in test_css_has_gray_table_and_dividers
+    self.assertIn(selector, block)
+AssertionError: 'background: #e9ecf1;' not found in 'Раунд 42: журнал серым в цветах сайта, строки-разделители групп */\n.journal-grid .diary-row-day th,\n.journal-grid .diary-row-lesson th,\n.journal-grid .diary-row-day th.diary-student,\n.journal-grid .diary-row-day th.journal-group,\n.journal-gri
+
+======================================================================
+FAIL: test_week_without_lessons (diary.tests.StudentDiaryTests.test_week_without_lessons)
+First extra element 0:
+{'day': datetime.date(2026, 10, 12), 'label': 'Понедельник, 12 октября 2026', 'lessons': [{'number': 1, 'subject': 'Математика', 'description': '', 'room': '', 'teacher': 'Иванов И. И.', 'teacher_id': 356, 'note': '', 'status_label': '', 'mark': None}]}
++ []
+- [{'day': datetime.date(2026, 10, 12),
+-   'label': 'Понедельник, 12 октября 2026',
+-   'lessons': [{'description': '',
+-                'mark': None,
+-                'note': '',
+-                'number': 1,
+-                'room': '',
+-                'status_label': '',
+-                'subject': 'Математика',
+-                'teacher': 'Иванов И. И.',
+-                'teacher_id': 356}]}]
+
+======================================================================
+FAIL: test_average_counts_only_scores (diary.tests.StudentSummaryTests.test_average_counts_only_scores)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 1476, in test_average_counts_only_scores
+    self.assertEqual(summary, {
+AssertionError: {'average': 85.5, 'final': 86, 'missing': ['Экзамен', 'Контр[90 chars]': 1} != {'average': 85.5, 'scores': 2, 'absent': 1, 'ill': 1}
++ {'absent': 1, 'average': 85.5, 'ill': 1, 'scores': 2}
+- {'absent': 1,
+-  'average': 85.5,
+-  'final': 86,
+-  'ill': 1,
+-  'missing': ['Экзамен',
+-              'Контрольная',
+-              'Лабораторная / практическая',
+-              'Самостоятельная'],
+-  'scores': 2}
+
+======================================================================
+FAIL: test_cards_keep_a_border_on_white (diary.tests.WhiteBackgroundStyleTests.test_cards_keep_a_border_on_white)
+Traceback (most recent call last):
+  File "C:\RASPISITE\diary\tests.py", line 3080, in test_cards_keep_a_border_on_white
+    self.assertIn(
+AssertionError: 'border: 1px solid #dfe3ea;' not found in '\n.day-card {\n    border: 1px solid var(--line-card);\n'
+
+======================================================================
+FAIL: test_group_editor_logs_each_changed_cell (schedule.test_actionlog.RecordingThroughViewsTests.test_group_editor_logs_each_changed_cell)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_actionlog.py", line 231, in test_group_editor_logs_each_changed_cell
+    self.assertEqual(len(rows), 2)
+AssertionError: 3 != 2
+
+======================================================================
+FAIL: test_rollback_button_only_for_today_and_later (schedule.test_bulk.ChangesListTests.test_rollback_button_only_for_today_and_later)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_bulk.py", line 489, in test_rollback_button_only_for_today_and_later
+    self.assertContains(response, "Откатить", count=1)
+AssertionError: 2 != 1 : Found 2 instances of 'Откатить' (expected 1) in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_outside_next_is_ignored (schedule.test_bulk.RollbackTests.test_outside_next_is_ignored)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_bulk.py", line 607, in test_outside_next_is_ignored
+    self.assertTrue(ScheduleChange.objects.filter(pk=change.pk).exists())
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_query_count_stays_small (schedule.test_calendar_periods.YearCalendarTests.test_query_count_stays_small)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_calendar_periods.py", line 357, in test_query_count_stays_small
+    self.assertLess(len(ctx), 14)
+AssertionError: 24 not less than 14
+
+======================================================================
+FAIL: test_query_count_does_not_grow_with_groups (schedule.test_memos.VisibilityTests.test_query_count_does_not_grow_with_groups)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_memos.py", line 288, in test_query_count_does_not_grow_with_groups
+    self.assertEqual(len(one), len(many))
+AssertionError: 7 != 6
+
+======================================================================
+FAIL: test_filter_and_value_is_the_name (schedule.test_picker.ActorSearchTests.test_filter_and_value_is_the_name)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_picker.py", line 332, in test_filter_and_value_is_the_name
+    self.assertEqual(
+AssertionError: Lists differ: ['Иванов И. И.'] != ['Иванов И. И.', 'ivan@gmail.com']
+Second list contains 1 additional elements.
+First extra element 1:
+'ivan@gmail.com'
+- ['Иванов И. И.']
++ ['Иванов И. И.', 'ivan@gmail.com']
+
+======================================================================
+FAIL: test_substring_any_case (schedule.test_picker.GroupSearchTests.test_substring_any_case)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_picker.py", line 129, in test_substring_any_case
+    self.assertEqual(self.texts(self.ask(self.admin, "groups", "а-0")),
+AssertionError: Lists differ: ['А-01', 'ПА-02'] != ['А-01']
+First list contains 1 additional elements.
+First extra element 1:
+'ПА-02'
+- ['А-01', 'ПА-02']
++ ['А-01']
+
+======================================================================
+FAIL: test_query_count_does_not_depend_on_rows (schedule.test_picker.StudentSearchTests.test_query_count_does_not_depend_on_rows)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_picker.py", line 309, in test_query_count_does_not_depend_on_rows
+    self.assertLessEqual(len(queries), 4)
+AssertionError: 18 not less than or equal to 4
+
+======================================================================
+FAIL: test_parameters_are_escaped (schedule.test_saturday.BulkPrefillTests.test_parameters_are_escaped)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_saturday.py", line 336, in test_parameters_are_escaped
+    self.assertNotContains(response, "<script>")
+AssertionError: 1 != 0 :'<script>' unexpectedly found in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_header_buttons_are_for_admin_edit_mode_only (schedule.test_saturday.GroupWeekTests.test_header_buttons_are_for_admin_edit_mode_only)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_saturday.py", line 221, in test_header_buttons_are_for_admin_edit_mode_only
+    self.assertNotContains(self.week_page(edit="1"), "src=")
+AssertionError: 12 != 0 :'src=' unexpectedly found in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_other_weeks_template_does_not_leak (schedule.test_saturday.GroupWeekTests.test_other_weeks_template_does_not_leak)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_saturday.py", line 190, in test_other_weeks_template_does_not_leak
+    self.assertFalse(day["working_saturday"])
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_extra_groups_do_not_add_queries (schedule.test_schedule_periods.DailyPageTests.test_extra_groups_do_not_add_queries)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_schedule_periods.py", line 279, in test_extra_groups_do_not_add_queries
+    self.assertEqual(len(one), len(many))
+AssertionError: 31 != 21
+
+======================================================================
+FAIL: test_no_lonely_dashes_in_tables (schedule.tests.EmptyCellTests.test_no_lonely_dashes_in_tables) (page='users')
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 6379, in test_no_lonely_dashes_in_tables
+    self.assertIsNone(self.LONELY_DASH.search(html))
+AssertionError: <re.Match object; span=(18460, 18463), match='>—<'> is not None
+
+======================================================================
+FAIL: test_readme_documents_the_variables (schedule.tests.EnvSettingsTests.test_readme_documents_the_variables)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 10856, in test_readme_documents_the_variables
+    self.assertIn(word, text)
+AssertionError: 'init_reference' not found in '# RASPISITE\n\nСайт колледжа: расписание групп и преподавателей, дневник с оценками,\n«Кузня» администратора (группы, пары, семестры, звонки, дежурные, CSV).\nDjango, PostgreSQL, два приложения: `schedule` и `diary`, настройки в `config`.\n\nТаблицы при
+
+======================================================================
+FAIL: test_save_assigns_and_clears (schedule.tests.GroupEditTests.test_save_assigns_and_clears)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 857, in test_save_assigns_and_clears
+    self.assertRedirects(response, self.url())
+AssertionError: '/groups/901/edit/?from=2000-01-01' != '/groups/901/edit/'
+- /groups/901/edit/?from=2000-01-01
++ /groups/901/edit/
+ : Response redirected to '/groups/901/edit/?from=2000-01-01', expected '/groups/901/edit/': Expected '/groups/901/edit/?from=2000-01-01' to equal '/groups/901/edit/'.
+
+======================================================================
+FAIL: test_student_menu_has_no_admin_part_and_no_journals (schedule.tests.MenuPanelTests.test_student_menu_has_no_admin_part_and_no_journals)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 6446, in test_student_menu_has_no_admin_part_and_no_journals
+    self.assertNotIn("Журнал", panel)
+AssertionError: 'Журнал' unexpectedly found in '<nav class="main-nav" id="main-nav" data-nav\n                     aria-label="Главное меню">\n\n                    <div class="nav-head">\n                        <p class="nav-user">student</p>\n                        <button type="button" class="n
+
+======================================================================
+FAIL: test_every_page_has_header_block_with_title (schedule.tests.PageHeaderTests.test_every_page_has_header_block_with_title) (page='teachers')
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 6015, in test_every_page_has_header_block_with_title
+    self.assertContains(response, f"<h1>{title}</h1>", count=1)
+AssertionError: 0 != 1 : Found 0 instances of '<h1>ПРЕПОДАВАТЕЛИ</h1>' (expected 1) in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_teachers_page_without_choice_keeps_static_title (schedule.tests.PageHeaderTests.test_teachers_page_without_choice_keeps_static_title)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 6075, in test_teachers_page_without_choice_keeps_static_title
+    self.assertIn("<h1>ПРЕПОДАВАТЕЛИ</h1>", head)
+AssertionError: '<h1>ПРЕПОДАВАТЕЛИ</h1>' not found in '<header class="daily-header page-head">\n        <div class="page-head-title">\n            \n                <p class="page-head-caption">Расписание преподавателя</p>\n                <div class="page-head-line">\n                    <h1><a cla
+
+======================================================================
+FAIL: test_workshop_header_keeps_daily_header_class (schedule.tests.PageHeaderTests.test_workshop_header_keeps_daily_header_class)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 6113, in test_workshop_header_keeps_daily_header_class
+    self.assertIn("/* Не трогать */", css)
+AssertionError: '/* Не трогать */' not found in '* {\n    box-sizing: border-box;\n}\n\nhtml,\nbody {\n    margin: 0;\n    min-height: 100%;\n}\n\nbody {\n    font-family: Arial, sans-serif;\n    background: var(--page-bg);\n    color: var(--ink);\n}\n\n.main {\n\n}\n\n.schedule-page {\n    width: 1
+
+======================================================================
+FAIL: test_not_gmail_is_rejected (schedule.tests.PasswordResetTests.test_not_gmail_is_rejected)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 9032, in test_not_gmail_is_rejected
+    self.assertEqual(self.ask(bad).status_code, 200, bad)
+AssertionError: 302 != 200 : 
+
+======================================================================
+FAIL: test_edit_button_is_for_admin_only (schedule.tests.ProfileTilesTests.test_edit_button_is_for_admin_only)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 7980, in test_edit_button_is_for_admin_only
+    self.assertIn("Редактировать", self.head(self.admin, url))
+AssertionError: 'Редактировать' not found in ''
+
+======================================================================
+FAIL: test_every_profile_has_schedule_button (schedule.tests.ProfileTilesTests.test_every_profile_has_schedule_button)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 7962, in test_every_profile_has_schedule_button
+    self.assertIn(
+AssertionError: '/groups/1105/schedule/' not found in ''
+
+======================================================================
+FAIL: test_group_edit_button_leads_to_group_editor (schedule.tests.ProfileTilesTests.test_group_edit_button_leads_to_group_editor)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 7984, in test_group_edit_button_leads_to_group_editor
+    self.assertIn(
+AssertionError: '/groups/1105/edit/' not found in ''
+
+======================================================================
+FAIL: test_user_edit_button_leads_to_the_row_on_users_page (schedule.tests.ProfileTilesTests.test_user_edit_button_leads_to_the_row_on_users_page)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 7993, in test_user_edit_button_leads_to_the_row_on_users_page
+    self.assertIn(f"{reverse('users')}?{query}".replace("&", "&amp;"), head)
+AssertionError: '/users/?q=student&amp;new=2583' not found in ''
+
+======================================================================
+FAIL: test_old_pages_are_gone (schedule.tests.RegistrationTests.test_old_pages_are_gone)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 8958, in test_old_pages_are_gone
+    self.assertFalse(
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_only_real_teachers_are_offered (schedule.tests.ReplaceTests.test_only_real_teachers_are_offered)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 4349, in test_only_real_teachers_are_offered
+    self.assertEqual(ids, {self.teacher.pk, self.teacher2.pk})
+AssertionError: Items in the second set but not the first:
+995
+
+======================================================================
+FAIL: test_editor_saves_group_room_and_special_room (schedule.tests.RoomTests.test_editor_saves_group_room_and_special_room)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 9186, in test_editor_saves_group_room_and_special_room
+    self.assertRedirects(response, self.edit_url)
+AssertionError: '/groups/1131/edit/?from=2000-01-01' != '/groups/1131/edit/'
+- /groups/1131/edit/?from=2000-01-01
++ /groups/1131/edit/
+ : Response redirected to '/groups/1131/edit/?from=2000-01-01', expected '/groups/1131/edit/': Expected '/groups/1131/edit/?from=2000-01-01' to equal '/groups/1131/edit/'.
+
+======================================================================
+FAIL: test_same_room_in_other_shift_is_fine (schedule.tests.RoomTests.test_same_room_in_other_shift_is_fine)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 9243, in test_same_room_in_other_shift_is_fine
+    self.assertRedirects(response, self.edit_url)
+AssertionError: '/groups/1131/edit/?from=2000-01-01' != '/groups/1131/edit/'
+- /groups/1131/edit/?from=2000-01-01
++ /groups/1131/edit/
+ : Response redirected to '/groups/1131/edit/?from=2000-01-01', expected '/groups/1131/edit/': Expected '/groups/1131/edit/?from=2000-01-01' to equal '/groups/1131/edit/'.
+
+======================================================================
+FAIL: test_back_strip_css (schedule.tests.SiteHeaderTests.test_back_strip_css)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 7798, in test_back_strip_css
+    self.assertRegex(css, r"\.back-strip \{[^}]*color: #111111")
+AssertionError: Regex didn't match: '\\.back-strip \\{[^}]*color: #111111' not found in '* {\n    box-sizing: border-box;\n}\n\nhtml,\nbody {\n    margin: 0;\n    min-height: 100%;\n}\n\nbody {\n    font-family: Arial, sans-serif;\n    background: var(--page-bg);\n    color: var(--ink);\n}\n\n.main 
+
+======================================================================
+FAIL: test_entry_points (schedule.tests.TeacherCardTests.test_entry_points)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 2328, in test_entry_points
+    self.assertContains(page, self.url)
+AssertionError: False is not true : Couldn't find '/teachers/1035/profile/' in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_tag_select_is_shown_for_teachers_only (schedule.tests.TeacherTagAssignTests.test_tag_select_is_shown_for_teachers_only)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 1995, in test_tag_select_is_shown_for_teachers_only
+    self.assertEqual(html.count('<select name="tag">'), 1)
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_email_change_notifies_old_and_new_address (schedule.tests.UserInlineEditTests.test_email_change_notifies_old_and_new_address)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 8538, in test_email_change_notifies_old_and_new_address
+    self.assertTrue(all(
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_failed_mail_still_saves_and_warns (schedule.tests.UserInlineEditTests.test_failed_mail_still_saves_and_warns)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 8570, in test_failed_mail_still_saves_and_warns
+    self.assertEqual(self.fresh(self.user).username, "late@gmail.com")
+AssertionError: 'student' != 'late@gmail.com'
+- student
++ late@gmail.com
+
+======================================================================
+FAIL: test_checkboxes_are_pills_in_the_common_filter_grid (schedule.tests.UsersFilterTests.test_checkboxes_are_pills_in_the_common_filter_grid)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 3128, in test_checkboxes_are_pills_in_the_common_filter_grid
+    self.assertEqual(grid.count('class="user-filter-pill"'), 2)
+AssertionError: 0 != 2
+
+======================================================================
+FAIL: test_new_user_is_first_and_highlighted (schedule.tests.UsersFilterTests.test_new_user_is_first_and_highlighted)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 3097, in test_new_user_is_first_and_highlighted
+    self.assertContains(page, '<tr class="is-new">', count=1)
+AssertionError: 0 != 1 : Found 0 instances of '<tr class="is-new">' (expected 1) in the following response
+b'<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</script>\n\n    \n    <link rel="stylesheet" href="/static/t
+
+======================================================================
+FAIL: test_pages_have_no_week_or_status_captions (schedule.tests.WeekScheduleTests.test_pages_have_no_week_or_status_captions)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\tests.py", line 9731, in test_pages_have_no_week_or_status_captions
+    self.assertNotIn(caption, html)
+AssertionError: 'верхняя неделя' unexpectedly found in '<!DOCTYPE html>\n<html lang="ru">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n\n    <title>RASPISITE</title>\n\n    <script>document.documentElement.className += " js";</scrip
+
+======================================================================
+FAIL: test_dark_theme_hook_is_only_variables (schedule.test_design.ThemeTests.test_dark_theme_hook_is_only_variables)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_design.py", line 94, in test_dark_theme_hook_is_only_variables
+    self.assertEqual([item.strip() for item in selectors], [":root"])
+AssertionError: Lists differ: [':root', '@media screen and (prefers-color-scheme: dark)', '@media screen'] != [':root']
+First list contains 2 additional elements.
+First extra element 1:
+'@media screen and (prefers-color-scheme: dark)'
+- [':root', '@media screen and (prefers-color-scheme: dark)', '@media screen']
++ [':root']
+
+======================================================================
+FAIL: test_every_used_variable_is_defined (schedule.test_design.ThemeTests.test_every_used_variable_is_defined)
+AssertionError: Items in the first set but not the second:
+'--period-bg'
+'--type-ink'
+'--swatch-edge'
+'--plate-ink'
+'--swatch-bg'
+'--veil-bg'
+'--veil-ink'
+'--type-soft'
+'--plate-bg'
+'--swatch'
+'--period-edge'
+'--type-base'
+'--plate-edge'
+
+======================================================================
+FAIL: test_main_colours_follow_the_owner_decisions (schedule.test_design.ThemeTests.test_main_colours_follow_the_owner_decisions)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_design.py", line 79, in test_main_colours_follow_the_owner_decisions
+    self.assertGreater(contrast(values["--accent"], "#ffffff"), 4.5)
+AssertionError: 3.80237896543588 not greater than 4.5
+
+======================================================================
+FAIL: test_every_url_view_is_exposed_by_package (schedule.test_views_package.ViewsPackageTests.test_every_url_view_is_exposed_by_package)
+Traceback (most recent call last):
+  File "C:\RASPISITE\schedule\test_views_package.py", line 31, in test_every_url_view_is_exposed_by_package
+    self.assertTrue(hasattr(views, pattern.callback.__name__))
+AssertionError: False is not true

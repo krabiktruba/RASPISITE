@@ -12,26 +12,34 @@ from django.db.models import Q
 from .access import create_account, real_teachers
 from .dates import WEEKDAY_NAMES
 from .descriptions import clean_description
-from .group_names import FORMAT_HINT, check_group_name, is_standard_name
 from .gmail import MAX_ADDRESS_LENGTH, normalize_gmail
+from .group_names import (
+    make_name,
+    number_owner,
+    owner_text,
+    parse_number,
+    suffix_of,
+)
 from .limits import DESCRIPTION_MAX, ROOM_MAX
-from .rooms import clean_room, conflict_text, group_room_conflict
-from .tags import TAG_COLOR_DEFAULT, normalize_color
 from .models import (
+    GRADING_PERCENT,
     ROLE_STUDENT,
     ROLE_TEACHER,
-    GroupTag,
-    TeacherTag,
-    Teacher,
-    Group,
-    Pair,
-    Semester,
-    Day,
-    Course,
-    Duty,
-    Shift,
+    AcademicYear,
     BreakHours,
+    Day,
+    Duty,
+    Group,
+    GroupTag,
+    Pair,
+    Period,
+    Semester,
+    Teacher,
+    TeacherTag,
 )
+from .palette import fix_color
+from .rooms import clean_room, conflict_text, group_room_conflict
+from .tags import TAG_COLOR_DEFAULT, normalize_color
 
 FIELD_LABELS = {
     "swap_weeks": "Первая неделя — нижняя",
@@ -39,13 +47,17 @@ FIELD_LABELS = {
     "tag_color": "Цвет тега",
     "teacher_tag": "Тег преподавателя",
     "teacher_name": "ФИО преподавателя",
-    "group_tag": "Тег группы",
+    "group_tag": "Факультет",
+    "faculty": "Факультет",
+    "code": "Код факультета",
+    "number": "Номер группы",
     "group_curator": "Куратор группы",
     "group_course": "Курс",
     "group_name": "Название группы",
     "shift": "Смена",
     "pair_name": "Название предмета",
     "description": "Описание предмета",
+    "grading": "Тип предмета",
     "room": "Кабинет",
     "semester_number": "Семестр",
     "start_date": "Начало",
@@ -116,8 +128,12 @@ class WorkshopFormMixin:
 
     @staticmethod
     def choice_label(obj):
-        # Теги в списках подписаны только названием
-        if isinstance(obj, (GroupTag, TeacherTag)):
+        # Факультет в списках: «ПО — Программное обеспечение»; тег
+        # преподавателя — только названием
+        if isinstance(obj, GroupTag):
+            return obj.full_name
+
+        if isinstance(obj, TeacherTag):
             return obj.tag_name
 
         for attribute in (
@@ -148,6 +164,10 @@ class ColorInput(forms.TextInput):
 class TagForm(WorkshopFormMixin, forms.ModelForm):
     """Форма тега. Модель выбирается в наследнике: GroupTag или TeacherTag."""
 
+    # Как называть тег в сообщениях; у факультета свои слова
+    EMPTY_TEXT = "Введите название тега."
+    EXISTS_TEXT = "Тег «{}» уже есть."
+
     class Meta:
         model = GroupTag
         fields = ("tag_name", "tag_color")
@@ -157,7 +177,7 @@ class TagForm(WorkshopFormMixin, forms.ModelForm):
         name = " ".join((self.cleaned_data.get("tag_name") or "").split())
 
         if not name:
-            raise ValidationError("Введите название тега.")
+            raise ValidationError(self.EMPTY_TEXT)
 
         # Название не поменяли (правят цвет) — проверять нечего
         if self.instance.pk and name == self.instance.tag_name:
@@ -168,7 +188,7 @@ class TagForm(WorkshopFormMixin, forms.ModelForm):
         ).exclude(pk=self.instance.pk)
 
         if same.exists():
-            raise ValidationError(f"Тег «{name}» уже есть.")
+            raise ValidationError(self.EXISTS_TEXT.format(name))
 
         return name
 
@@ -181,12 +201,56 @@ class TagForm(WorkshopFormMixin, forms.ModelForm):
         try:
             return normalize_color(value)
         except ValueError as exc:
-            raise ValidationError(str(exc))
+            raise ValidationError(str(exc)) from None
 
 
 class GroupTagForm(TagForm):
+    """Факультет: код (ПО, ЮР), название и цвет."""
+
+    EMPTY_TEXT = "Введите название факультета."
+    EXISTS_TEXT = "Факультет «{}» уже есть."
+
     class Meta(TagForm.Meta):
         model = GroupTag
+        fields = ("code", "tag_name", "tag_color")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["tag_name"].label = "Название факультета"
+        self.fields["tag_color"].label = "Цвет факультета"
+        self.fields["code"].help_text = (
+            "Две заглавные русские буквы: с них начинаются названия групп "
+            "(ПО-207)."
+        )
+        self.fields["code"].widget.attrs.update({
+            "placeholder": "ПО", "maxlength": 2, "autocomplete": "off",
+        })
+
+    def clean_code(self):
+        code = (self.cleaned_data.get("code") or "").strip().upper()
+
+        if not re.fullmatch(r"[А-ЯЁ]{2}", code):
+            raise ValidationError(
+                "Код — две заглавные русские буквы, например ПО или ЮР."
+            )
+
+        if self.instance.pk and code == self.instance.code:
+            return code
+
+        if GroupTag.objects.filter(code=code).exclude(
+            pk=self.instance.pk
+        ).exists():
+            raise ValidationError(f"Код {code} уже занят другим факультетом.")
+
+        # Название группы начинается с кода: пока группы есть, он неизменен
+        if self.instance.pk and self.instance.groups.exists():
+            raise ValidationError(
+                "Код нельзя менять, пока в факультете есть группы: их "
+                "названия начинаются с него."
+            )
+
+        return code
 
 
 class TeacherTagForm(TagForm):
@@ -195,19 +259,45 @@ class TeacherTagForm(TagForm):
 
 
 class GroupForm(WorkshopFormMixin, forms.ModelForm):
+    """Группа: факультет, курс и номер. Название собирается само (ПО-207).
+
+    Три цифры названия — курс и номер — не повторяются у разных факультетов.
+    """
+
+    number = forms.CharField(
+        max_length=2,
+        help_text="Две цифры от 01 до 99. Название соберётся само: "
+                  "факультет, курс и номер.",
+    )
+
     class Meta:
         model = Group
         fields = (
-            "group_name",
+            "group_tag",
             "group_course",
             "shift",
             "room",
-            "group_tag",
             "group_curator",
         )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        self.fields["group_tag"].required = True
+        self.fields["number"].widget.attrs.update({
+            "placeholder": "07", "maxlength": 2, "inputmode": "numeric",
+            "autocomplete": "off",
+        })
+        self.order_fields((
+            "group_tag", "group_course", "number", "shift", "room",
+            "group_curator",
+        ))
+
+        if self.instance.pk and not self.is_bound:
+            suffix = suffix_of(self.instance.group_name)
+
+            if suffix:
+                self.initial["number"] = suffix[1:]
 
         self.fields["room"].widget.attrs.update({
             "placeholder": "204",
@@ -216,11 +306,6 @@ class GroupForm(WorkshopFormMixin, forms.ModelForm):
         self.fields["room"].help_text = (
             "Обычный кабинет группы. Необязательно."
         )
-
-        self.fields["group_name"].widget.attrs.update({
-            "placeholder": "ПО-107",
-            "title": FORMAT_HINT,
-        })
 
         # Куратором может стать только преподаватель с учётной записью,
         # который ещё не курирует другую группу. Прежний куратор самой
@@ -249,29 +334,52 @@ class GroupForm(WorkshopFormMixin, forms.ModelForm):
         cleaned = super().clean()
         self._check_room(cleaned)
 
-        name = (cleaned.get("group_name") or "").strip()
+        tag = cleaned.get("group_tag")
         course = cleaned.get("group_course")
 
-        if not name or "group_name" in self.errors:
-            return cleaned
-
-        # Старое название, которое не трогают, не проверяется: так группы
-        # вроде «А-01» можно править дальше (курс, смену, куратора, тег)
-        if (
-            self.instance.pk
-            and name == self.instance.group_name
-            and not is_standard_name(name)
-        ):
+        if tag is None or course is None or "number" in self.errors:
             return cleaned
 
         try:
-            check_group_name(name, course.pk if course else None)
+            number = parse_number(cleaned.get("number"))
         except ValueError as error:
-            self.add_error("group_name", str(error))
+            self.add_error("number", str(error))
 
-        cleaned["group_name"] = name
+            return cleaned
+
+        owner = number_owner(course.pk, number, self.instance.pk)
+
+        if owner is not None:
+            self.add_error("number", owner_text(owner, course.pk, number))
+
+            return cleaned
+
+        self._check_pairs_stay_valid(tag, course)
+
+        # Название не вводят руками: его собирает форма
+        self.instance.group_name = make_name(tag.code, course.pk, number)
+        cleaned["number"] = f"{number:02d}"
 
         return cleaned
+
+    def _check_pairs_stay_valid(self, tag, course):
+        """Факультет и курс группы нельзя менять под привязанными парами."""
+        if not self.instance.pk:
+            return
+
+        if (
+            tag.pk == self.instance.group_tag_id
+            and course.pk == self.instance.group_course_id
+        ):
+            return
+
+        if self.instance.pairs.exists():
+            self.add_error(
+                "group_tag",
+                "У группы есть привязанные пары: они принадлежат её "
+                "факультету и курсу. Сначала отвяжите пары, потом меняйте "
+                "факультет или курс.",
+            )
 
     def _check_room(self, cleaned):
         room = cleaned.get("room")
@@ -332,31 +440,217 @@ class SemesterForm(WorkshopFormMixin, forms.ModelForm):
         return cleaned
 
 
+class AcademicYearForm(WorkshopFormMixin, forms.ModelForm):
+    """Учебный год: даты начала и конца. Названием служат годы («2026/27»)."""
+
+    MAX_DAYS = 400
+
+    class Meta:
+        model = AcademicYear
+        fields = ("start_date", "end_date")
+        widgets = {
+            "start_date": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"
+            ),
+            "end_date": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"
+            ),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        start = cleaned.get("start_date")
+        end = cleaned.get("end_date")
+
+        if not (start and end):
+            return cleaned
+
+        if end <= start:
+            raise ValidationError(
+                "Конец учебного года должен быть позже начала."
+            )
+
+        if (end - start).days > self.MAX_DAYS:
+            raise ValidationError(
+                f"Учебный год не бывает длиннее {self.MAX_DAYS} дней: "
+                "проверьте годы в датах."
+            )
+
+        other = AcademicYear.objects.filter(
+            start_date__lte=end, end_date__gte=start
+        ).exclude(pk=self.instance.pk).order_by("start_date").first()
+
+        if other is not None:
+            raise ValidationError(
+                f"Даты пересекаются с учебным годом {other.name} "
+                f"({other.start_date:%d.%m.%Y} — {other.end_date:%d.%m.%Y})."
+            )
+
+        return cleaned
+
+
+class PeriodForm(WorkshopFormMixin, forms.ModelForm):
+    """Период: название, цвет, описание, даты, влияние и «кому».
+
+    Цвет админ выбирает любой, но яркость и насыщенность сайт задаёт сам
+    (palette.fix_color), поэтому неудачный цвет не испортит вид.
+    """
+
+    MAX_DAYS = 400
+
+    class Meta:
+        model = Period
+        fields = (
+            "name", "color", "effect", "start_date", "end_date",
+            "description", "for_all_groups", "groups",
+        )
+        widgets = {
+            "color": ColorInput(),
+            "start_date": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"
+            ),
+            "end_date": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"
+            ),
+            "groups": forms.CheckboxSelectMultiple(),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        labels = {
+            "name": "Название периода",
+            "color": "Цвет",
+            "effect": "Как влияет на расписание",
+            "description": "Описание",
+            "for_all_groups": "Весь колледж",
+            "groups": "Или только эти группы",
+        }
+
+        for name, label in labels.items():
+            self.fields[name].label = label
+
+        self.fields["name"].widget.attrs["maxlength"] = 80
+        self.fields["description"].widget = forms.Textarea(
+            attrs={"rows": 2, "maxlength": 300}
+        )
+        self.fields["color"].help_text = (
+            "Выберите оттенок: яркость и насыщенность сайт подберёт сам."
+        )
+        self.fields["for_all_groups"].help_text = (
+            "Снимите галочку и отметьте группы, если период только у них."
+        )
+
+        if not self.is_bound and not self.instance.pk:
+            self.fields["for_all_groups"].initial = True
+
+    def clean_name(self):
+        name = " ".join((self.cleaned_data.get("name") or "").split())
+
+        if not name:
+            raise ValidationError("Введите название периода.")
+
+        return name
+
+    def clean_description(self):
+        return " ".join((self.cleaned_data.get("description") or "").split())
+
+    def clean_color(self):
+        try:
+            return fix_color(self.cleaned_data.get("color"))
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from None
+
+    def clean(self):
+        cleaned = super().clean()
+        start = cleaned.get("start_date")
+        end = cleaned.get("end_date")
+
+        if start and end:
+            if end < start:
+                raise ValidationError(
+                    "Конец периода не может быть раньше начала."
+                )
+
+            if (end - start).days > self.MAX_DAYS:
+                raise ValidationError(
+                    f"Период не бывает длиннее {self.MAX_DAYS} дней: "
+                    "проверьте годы в датах."
+                )
+
+        if "for_all_groups" in cleaned:
+            if cleaned["for_all_groups"]:
+                # Весь колледж: отдельные группы не нужны
+                cleaned["groups"] = Group.objects.none()
+            elif not cleaned.get("groups") and "groups" not in self.errors:
+                self.add_error(
+                    "groups",
+                    "Отметьте группы или оставьте галочку «Весь колледж».",
+                )
+
+        return cleaned
+
+
+class GroupCheckboxes(forms.CheckboxSelectMultiple):
+    """Галочки групп с факультетом и курсом в атрибутах (для фильтра в браузере)."""
+
+    def create_option(self, name, value, label, selected, index,
+                      subindex=None, attrs=None):
+        option = super().create_option(
+            name, value, label, selected, index, subindex, attrs
+        )
+        group = getattr(value, "instance", None)
+
+        if group is not None:
+            option["attrs"]["data-faculty"] = group.group_tag_id
+            option["attrs"]["data-course"] = group.group_course_id
+
+        return option
+
+
 class PairForm(WorkshopFormMixin, forms.ModelForm):
-    """Пара: название, преподаватель и группы, к которым она привязана."""
+    """Пара: название, преподаватель, факультет, курс и группы.
+
+    Пара привязывается только к группам своего факультета и курса.
+    """
 
     groups = forms.ModelMultipleChoiceField(
-        queryset=Group.objects.all(),
+        queryset=Group.objects.order_by("group_name"),
         required=False,
-        widget=forms.CheckboxSelectMultiple,
+        widget=GroupCheckboxes,
         help_text=(
-            "Пару можно привязать к нескольким группам; в расписание группы "
+            "Только группы выбранных факультета и курса. В расписание группы "
             "ставятся только привязанные к ней пары."
         ),
     )
 
     class Meta:
         model = Pair
-        fields = ("pair_name", "teacher", "description")
+        fields = (
+            "pair_name", "teacher", "faculty", "course", "description",
+            "grading",
+        )
         widgets = {
             "description": forms.Textarea(attrs={
                 "rows": 4,
                 "maxlength": DESCRIPTION_MAX,
             }),
+            "grading": forms.RadioSelect,
         }
+
+    def clean_grading(self):
+        """Пусто — тип не меняется (старые формы и файлы его не присылают)."""
+        value = self.cleaned_data.get("grading")
+
+        if value:
+            return value
+
+        return self.instance.grading if self.instance.pk else GRADING_PERCENT
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        self.fields["grading"].required = False
 
         # Преподаватели — только реальные пользователи. Прежний преподаватель
         # существующей пары остаётся в списке, даже если у него нет записи.
@@ -379,8 +673,15 @@ class PairForm(WorkshopFormMixin, forms.ModelForm):
             "подсказке расписания и в журнале."
         )
 
-        # Порядок полей: название, преподаватель, описание, группы
-        self.order_fields(("pair_name", "teacher", "description", "groups"))
+        self.fields["faculty"].required = True
+        self.fields["course"].required = True
+
+        # Порядок полей: название, преподаватель, факультет, курс, описание,
+        # группы
+        self.order_fields((
+            "pair_name", "teacher", "faculty", "course", "description",
+            "groups",
+        ))
 
     def clean_pair_name(self):
         name = " ".join((self.cleaned_data.get("pair_name") or "").split())
@@ -420,20 +721,46 @@ class PairForm(WorkshopFormMixin, forms.ModelForm):
         cleaned = super().clean()
         name = cleaned.get("pair_name")
         teacher = cleaned.get("teacher")
+        faculty = cleaned.get("faculty")
+        course = cleaned.get("course")
 
-        if name and teacher is not None:
+        if name and teacher is not None and faculty and course:
             same = Pair.objects.filter(
-                teacher=teacher, pair_name__iexact=name
+                teacher=teacher, pair_name__iexact=name,
+                faculty=faculty, course=course,
             ).exclude(pk=self.instance.pk)
 
             if same.exists():
                 self.add_error(
                     "pair_name",
-                    "У этого преподавателя уже есть пара с таким названием: "
-                    "привяжите её к нужным группам.",
+                    "У этого преподавателя уже есть такая пара на этом "
+                    "факультете и курсе: привяжите её к нужным группам.",
                 )
 
+        self._check_groups_fit(cleaned, faculty, course)
+
         return cleaned
+
+    def _check_groups_fit(self, cleaned, faculty, course):
+        """Группы пары — только своего факультета и курса."""
+        chosen = cleaned.get("groups")
+
+        if not chosen or faculty is None or course is None:
+            return
+
+        wrong = sorted(
+            group.group_name for group in chosen
+            if group.group_tag_id != faculty.pk
+            or group.group_course_id != course.pk
+        )
+
+        if wrong:
+            self.add_error(
+                "groups",
+                "Не подходят по факультету или курсу: "
+                + ", ".join(wrong)
+                + f". Пара — {faculty.code}, {course.pk} курс.",
+            )
 
     def save(self, commit=True):
         pair = super().save(commit=commit)
@@ -447,7 +774,9 @@ class PairForm(WorkshopFormMixin, forms.ModelForm):
 class BreakHoursForm(WorkshopFormMixin, forms.ModelForm):
     class Meta:
         model = BreakHours
-        fields = "__all__"
+        fields = [
+            "shift", "break_number", "break_start_time", "break_end_time",
+        ]
 
 
 NEW_USER_ROLES = [

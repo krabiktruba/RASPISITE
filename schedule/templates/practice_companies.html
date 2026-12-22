@@ -1,0 +1,57 @@
+{% extends "main.html" %}
+{% load static %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'practice_companies.js' %}" defer></script>{% endblock %}
+
+{% block content %}
+<div class="daily-page" id="practice-companies-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Справочник</p>
+            <h1>ПРЕДПРИЯТИЯ ПРАКТИКИ</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'practice_home' %}">← К практике</a>
+        </div>
+    </header>
+
+    <p class="users-hint">Предприятие из списка подставляет адрес и руководителя в строку студента. Новое предприятие, записанное студенту, попадает сюда само. Правка здесь уже внесённые практики не меняет.</p>
+
+    <section class="users-card">
+        <h2>Новое предприятие</h2>
+        <form method="post" class="practice-company-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add">
+            <label>Название <input type="text" name="name" maxlength="{{ limits.name }}" required></label>
+            <label>Адрес <input type="text" name="address" maxlength="{{ limits.address }}"></label>
+            <label>Руководитель <input type="text" name="boss" maxlength="{{ limits.boss }}" placeholder="Фамилия И. О."></label>
+            <label>Должность <input type="text" name="boss_post" maxlength="{{ limits.boss_post }}"></label>
+            <button type="submit" class="date-nav-link edit-link">Добавить</button>
+        </form>
+    </section>
+
+    <section class="users-card">
+        <h2>Список ({{ rows|length }})</h2>
+        {% if rows %}
+            <div class="practice-company-list">
+                {% for row in rows %}
+                    <form method="post" class="practice-company-form practice-company-row">
+                        {% csrf_token %}
+                        <input type="hidden" name="company" value="{{ row.company.pk }}">
+                        <label>Название <input type="text" name="name" value="{{ row.company.name }}" maxlength="{{ limits.name }}" required></label>
+                        <label>Адрес <input type="text" name="address" value="{{ row.company.address }}" maxlength="{{ limits.address }}"></label>
+                        <label>Руководитель <input type="text" name="boss" value="{{ row.company.boss }}" maxlength="{{ limits.boss }}"></label>
+                        <label>Должность <input type="text" name="boss_post" value="{{ row.company.boss_post }}" maxlength="{{ limits.boss_post }}"></label>
+                        <span class="users-hint">студентов: {{ row.used }}</span>
+                        <button type="submit" name="action" value="save" class="date-nav-link edit-link">Сохранить</button>
+                        <button type="submit" name="action" value="delete" class="link-button danger-link" data-confirm="Удалить «{{ row.company.name }}» из справочника? Практики студентов не изменятся.">Удалить</button>
+                    </form>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="users-hint">Список пока пуст.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{# Переключатель режимов редактора группы: «Расписание | Экзамены» #}
+<div class="mode-switch" role="group" aria-label="Режим редактора">
+    {% if mode == "exams" %}
+        <a class="mode-switch-item" href="{% url 'group_edit' group_id=group.group_id %}">Расписание</a>
+        <span class="mode-switch-item is-active" aria-current="page">Экзамены</span>
+    {% else %}
+        <span class="mode-switch-item is-active" aria-current="page">Расписание</span>
+        <a class="mode-switch-item" href="{% url 'group_exams' group_id=group.group_id %}">Экзамены</a>
+    {% endif %}
+</div>

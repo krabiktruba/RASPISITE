@@ -1,0 +1,19 @@
+{% load people %}{# Две половинки ячейки: верхняя и нижняя неделя. Подписей нет: верхняя сверху, цвет у той, что идёт сейчас #}
+<div class="pair-halves">
+    {% for half in pair.halves %}
+        <div class="pair-half{% if half.current %} is-current-week{% endif %}{% if half.current and half.lesson.status %} is-{{ half.lesson.status }}{% endif %} {% if edit_mode %}pair-half-edit{% else %}pair-half-row{% endif %}">
+            <div class="pair-name{% if half.lesson.description %} has-description{% endif %}"{% if half.lesson.description %} title="{{ half.lesson.description }}"{% endif %}>
+                {% if half.lesson %}{{ half.lesson.subject }}{% else %}<span class="pair-window">окно</span>{% endif %}
+                {% if edit_mode and half.lesson %}
+                    <span class="pair-note">{{ half.lesson.teacher|person }}{% if half.lesson.room %} · {{ half.lesson.room|room_label }}{% endif %}{% if half.lesson.note %} · {{ half.lesson.note }}{% endif %}</span>
+                {% endif %}
+            </div>
+            {% if edit_mode %}
+                {% if half.current %}{% include "pair_actions.html" %}{% endif %}
+            {% else %}
+                <div class="pair-teacher">{% if half.lesson %}{% include "teacher_link.html" with teacher_id=half.lesson.teacher_id name=half.lesson.teacher date_iso=selected_date_iso %}{% if half.lesson.note %}<span class="pair-note">{{ half.lesson.note }}</span>{% endif %}{% endif %}</div>
+                <div class="pair-room-cell">{% if half.lesson.room %}<span class="pair-room">{{ half.lesson.room|room_label }}</span>{% endif %}</div>
+            {% endif %}
+        </div>
+    {% endfor %}
+</div>

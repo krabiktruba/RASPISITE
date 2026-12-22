@@ -1,64 +1,102 @@
-    <section class="users-card person-card journal-filters-card">
-        <h2>Фильтры</h2>
+{# Фильтры журнала: три выпадающих списка и «Показать». Выбор в закрытых кнопках не показывается (экономия места). Без JavaScript всё работает как обычная форма. #}
+    <form id="journal-form" class="jf" method="get" action="{{ form_action }}" data-journal-filters>
+        <input type="hidden" name="f" value="1">
+        <input type="hidden" name="date" value="{{ week_date }}">
+        <input class="jf-avg-box" id="jf-avg" type="checkbox" name="avg" value="1" data-journal-avg{% if filters.averages %} checked{% endif %}>
 
-        <form class="journal-filters" method="get" action="{{ form_action }}" data-journal-filters>
-            <input type="hidden" name="f" value="1">
-            <input type="hidden" name="date" value="{{ week_date }}">
-
-            <div class="journal-filter-row">
-                <span class="journal-filter-title">Период</span>
-                <label class="user-filter-pill journal-pill-wide">
-                    <input type="checkbox" name="week" value="1"{% if filters.week %} checked{% endif %}>
-                    <span>Одна неделя</span>
-                </label>
-                {% for number in courses %}
-                    <label class="user-filter-pill">
-                        <input type="checkbox" name="course" value="{{ number }}" data-journal-course{% if number in filters.courses %} checked{% endif %}>
-                        <span>{{ number }} курс</span>
-                    </label>
-                {% endfor %}
-            </div>
-
-            <div class="journal-filter-row">
-                <span class="journal-filter-title">Семестр</span>
-                {% for number in semesters %}
-                    <label class="user-filter-pill">
-                        <input type="checkbox" name="semester" value="{{ number }}" data-journal-semester{% if number in filters.semesters %} checked{% endif %}>
-                        <span>{{ number }} сем.</span>
-                    </label>
-                {% endfor %}
-            </div>
-
-            <div class="journal-filter-row">
-                <span class="journal-filter-title">Группы</span>
-                {% for group in groups %}
-                    <label class="user-filter-pill">
-                        <input type="checkbox" name="group" value="{{ group.pk }}"{% if group in chosen %} checked{% endif %}>
-                        <span>{{ group.group_name }}</span>
-                    </label>
-                {% empty %}
-                    <span class="users-hint">Нет доступных групп.</span>
-                {% endfor %}
-            </div>
-
-            {% if chosen %}
-                <div class="journal-filter-row">
-                    <span class="journal-filter-title">Предметы</span>
-                    {% for name in subject_options %}
-                        <label class="user-filter-pill journal-pill-wide">
-                            <input type="checkbox" name="subject" value="{{ name }}"{% if name in subjects %} checked{% endif %}>
-                            <span>{{ name }}</span>
+        <div class="jf-row">
+            <details class="jf-pop" data-pop>
+                <summary class="jf-button">Группы</summary>
+                <div class="jf-panel" data-journal-groups>
+                    <input class="jf-search" type="search" placeholder="Найти группу" aria-label="Найти группу" autocomplete="off" data-pop-search>
+                    <div class="jf-chips">
+                        <label class="user-filter-pill jf-chip jf-chip-all">
+                            <input type="checkbox" name="group" value="all" data-all data-all-mode="submit"{% if filters.groups_all %} checked{% endif %}>
+                            <span>все</span>
                         </label>
-                    {% empty %}
-                        <span class="users-hint">У выбранных групп нет предметов.</span>
-                    {% endfor %}
+                        {% for group in groups %}
+                            <label class="user-filter-pill jf-chip" data-item data-text="{{ group.group_name|lower }}">
+                                <input type="checkbox" name="group" value="{{ group.pk }}" data-item-box{% if group in chosen and not filters.groups_all %} checked{% endif %}>
+                                <span>{{ group.group_name }}</span>
+                            </label>
+                        {% empty %}
+                            <span class="users-hint">Нет доступных групп.</span>
+                        {% endfor %}
+                    </div>
+                    <p class="jf-empty" data-pop-empty hidden>Ничего не найдено.</p>
+                    <div class="jf-picked" data-picked hidden></div>
                 </div>
-            {% endif %}
+            </details>
 
-            <div class="journal-filter-actions">
-                <button class="user-filter-button" type="submit">Показать</button>
-                {% if has_filters %}<a class="date-nav-link" href="{{ reset_url }}">Сбросить</a>{% endif %}
-                <span class="users-hint">Курс и семестр вместе выбрать нельзя; при «Одной неделе» они не учитываются.</span>
-            </div>
-        </form>
-    </section>
+            <details class="jf-pop" data-pop>
+                <summary class="jf-button">Семестр / курс</summary>
+                <div class="jf-panel">
+                    <div class="jf-chips">
+                        <label class="user-filter-pill jf-chip jf-chip-week">
+                            <input type="checkbox" name="week" value="1" data-journal-week{% if filters.week %} checked{% endif %}>
+                            <span>Неделя</span>
+                        </label>
+                    </div>
+
+                    <div class="jf-section">
+                        <span class="jf-section-title">Семестры</span>
+                        <div class="jf-chips">
+                            <label class="user-filter-pill jf-chip jf-chip-all">
+                                <input type="checkbox" data-journal-all="semester">
+                                <span>все</span>
+                            </label>
+                            {% for number in semesters %}
+                                <label class="user-filter-pill jf-chip">
+                                    <input type="checkbox" name="semester" value="{{ number }}" data-journal-semester{% if number in filters.semesters %} checked{% endif %}>
+                                    <span>{{ number }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="jf-section">
+                        <span class="jf-section-title">Курсы</span>
+                        <div class="jf-chips">
+                            <label class="user-filter-pill jf-chip jf-chip-all">
+                                <input type="checkbox" data-journal-all="course">
+                                <span>все</span>
+                            </label>
+                            {% for number in courses %}
+                                <label class="user-filter-pill jf-chip">
+                                    <input type="checkbox" name="course" value="{{ number }}" data-journal-course{% if number in filters.courses %} checked{% endif %}>
+                                    <span>{{ number }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <details class="jf-pop" data-pop>
+                <summary class="jf-button">Предметы</summary>
+                <div class="jf-panel" data-journal-subjects>
+                    <input class="jf-search" type="search" placeholder="Найти предмет" aria-label="Найти предмет" autocomplete="off" data-pop-search>
+                    <div class="jf-chips">
+                        <label class="user-filter-pill jf-chip jf-chip-all">
+                            <input type="checkbox" data-all data-all-mode="clear"{% if not subjects %} checked{% endif %}>
+                            <span>все</span>
+                        </label>
+                        {% for name in subject_options %}
+                            <label class="user-filter-pill jf-chip jf-chip-wide" data-item data-text="{{ name|lower }}">
+                                <input type="checkbox" name="subject" value="{{ name }}" data-item-box{% if name in subjects %} checked{% endif %}>
+                                <span>{{ name }}</span>
+                            </label>
+                        {% empty %}
+                            <span class="users-hint">Предметов пока нет.</span>
+                        {% endfor %}
+                    </div>
+                    <p class="jf-empty" data-pop-empty hidden>Ничего не найдено.</p>
+                    <div class="jf-picked" data-picked hidden></div>
+                </div>
+            </details>
+
+            <button class="user-filter-button jf-show" type="submit">Показать</button>
+
+            {% if has_filters %}<a class="date-nav-link jf-reset" href="{{ reset_url }}">Сбросить</a>{% endif %}
+        </div>
+    </form>

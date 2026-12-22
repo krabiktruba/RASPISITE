@@ -1,20 +1,24 @@
 from django.contrib import admin
+
 from .models import (
-    Semester,
-    GroupTag,
-    TeacherTag,
-    Teacher,
+    AcademicYear,
+    BreakHours,
+    Calendar,
     Course,
-    Shift,
+    Day,
     Group,
+    GroupTag,
+    Memo,
     Pair,
     PairGroup,
-    Weekday,
-    Day,
-    Calendar,
-    StudyHours,
-    BreakHours,
+    Period,
     ScheduleChange,
+    Semester,
+    Shift,
+    StudyHours,
+    Teacher,
+    TeacherTag,
+    Weekday,
 )
 
 admin.site.register(GroupTag)
@@ -26,6 +30,8 @@ admin.site.register(Group)
 admin.site.register(Pair)
 admin.site.register(PairGroup)
 admin.site.register(Semester)
+admin.site.register(AcademicYear)
+admin.site.register(Period)
 admin.site.register(Weekday)
 admin.site.register(Day)
 
@@ -44,3 +50,4 @@ class CalendarAdmin(admin.ModelAdmin):
 admin.site.register(StudyHours)
 admin.site.register(BreakHours)
 admin.site.register(ScheduleChange)
+admin.site.register(Memo)

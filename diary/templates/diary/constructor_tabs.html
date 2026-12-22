@@ -1,0 +1,12 @@
+{# Вкладки конструктора. Разделы: «Оценки», «Расписание» и «Правила» #}
+<nav class="constructor-tabs" aria-label="Разделы конструктора">
+    <a class="constructor-tab{% if tab == 'grades' %} is-current{% endif %}"
+       href="{% url 'constructor_grades' %}"
+       {% if tab == 'grades' %}aria-current="page"{% endif %}>Оценки</a>
+    <a class="constructor-tab{% if tab == 'schedule' %} is-current{% endif %}"
+       href="{% url 'constructor_schedule' %}"
+       {% if tab == 'schedule' %}aria-current="page"{% endif %}>Расписание</a>
+    <a class="constructor-tab{% if tab == 'rules' %} is-current{% endif %}"
+       href="{% url 'constructor_rules' %}"
+       {% if tab == 'rules' %}aria-current="page"{% endif %}>Правила</a>
+</nav>

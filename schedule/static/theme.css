@@ -1,0 +1,409 @@
+/*
+ * Палитра сайта (раунд 48).
+ *
+ * Все цвета интерфейса берутся отсюда. В style.css и design.css цвета
+ * записываются как var(--имя), а не HEX-кодом. Это нужно для двух вещей:
+ * чтобы поменять цвет можно было в одном месте и чтобы тёмная тема (раунд 83)
+ * переопределяла только эти переменные.
+ *
+ * Смысл цветов (решения владельца сайта):
+ *   синий    — главное: выделение, ссылки, выбранное, шапки таблиц;
+ *   красный  — опасность, предупреждение, отмена;
+ *   зелёный  — «хорошо», сохранено;
+ *   жёлтый   — «сегодня» и важное;
+ *   серый    — только неважное и удалённое;
+ *   чёрный   — текст.
+ *
+ * Цвета, которые администратор задаёт сам (теги, а позже периоды и типы
+ * оценок), по плану проходят через schedule/tags.py: яркость подбирает сайт,
+ * а не человек (это отдельный раунд, здесь только палитра самого сайта).
+ */
+
+:root {
+    color-scheme: light;
+
+    /* --- Основной синий (было #3655d9) --- */
+    --accent: #3655d9;
+    --accent-strong: #2946c7;
+    --accent-ink: #3730a3;      /* текст на светло-синем */
+    --accent-soft: #eef2ff;
+    --accent-tint: #e0e7ff;
+    --accent-line: #c7d2fe;
+
+    /* --- День экзамена: «синий-пресиний» (красный читается как «провалишься») --- */
+    --exam-bg: #cfdcff;
+    --exam-edge: #2f55d4;
+    --exam-ink: #13286e;
+    --exam-soft: #e4ecff;
+
+    /* --- Текст --- */
+    --ink: #1f2937;
+    --ink-strong: #111827;
+    --ink-2: #374151;
+    --ink-3: #4b5563;
+    --muted: #6b7280;
+    --faint: #9ca3af;
+    --on-dark: #ffffff;         /* текст на тёмном и цветном фоне */
+
+    /* --- Поверхности и линии --- */
+    --page-bg: #edf2fa;         /* фон страницы: холодный светло-голубой */
+    --surface: #ffffff;         /* карточки, поля, таблицы */
+    --surface-alt: #f9fafb;
+    --surface-faint: #f8fafc;
+    --surface-sunken: #f3f4f6;
+    --line: #e5e7eb;
+    --line-strong: #d1d5db;
+    --line-soft: #eeeeee;
+    --frame: #bccbe8;           /* синеватая обводка карточек и форм */
+    --frame-strong: #3655d9;    /* синяя кайма «главных» карточек */
+
+    /* --- Шапка любой таблицы: тёмно-синий и белый текст --- */
+    --head-bg: #1e3a8a;
+    --head-ink: #ffffff;
+    --head-line: #3a58a8;
+    --head-hover: #274aa8;
+
+    /* --- Красный: опасность, отмена --- */
+    --danger: #dc2626;
+    --danger-strong: #b91c1c;
+    --danger-deep: #991b1b;
+    --danger-soft: #fef2f2;
+    --danger-tint: #fee2e2;
+    --danger-line: #fecaca;
+    --danger-line-strong: #fca5a5;
+
+    /* --- Жёлтый: «сегодня», важное, предупреждения --- */
+    --gold: #ffcc00;
+    --gold-deep: #d4a017;       /* «около-золотой» */
+    --today-bg: #fff3bf;
+    --today-line: #e0b000;
+    --today-ink: #5c4200;
+    --warn: #f59e0b;
+    --warn-soft: #fffbeb;
+    --warn-tint: #fef3c7;
+    --warn-line: #fcd34d;
+    --warn-ink: #92400e;
+
+    /* --- Зелёный: «хорошо» --- */
+    --ok: #10b981;
+    --ok-deep: #047857;
+    --ok-ink: #166534;
+    --ok-soft: #f0fdf4;
+    --ok-tint: #ecfdf5;
+    --ok-line: #bbf7d0;
+
+    /* --- Голубой для сведений --- */
+    --info: #2563eb;
+    --info-strong: #1d4ed8;
+    --info-soft: #eff6ff;
+    --info-line: #dbeafe;
+
+    /* --- Подсказки и загрузчик --- */
+    --tip-bg: #111827;
+    --tip-ink: #ffffff;
+    --loader-ring: #cfd4dc;
+    --loader-fill: #4b5563;
+    --loader-ink: #ffffff;
+
+    /* --- Цвета, вынесенные из style.css (раунд 83); светлые значения = прежние --- */
+    --accent-faint: #f5f7ff;
+    --accent-hover: #2b46b8;
+    --accent-pill-bg: #e8edff;
+    --accent-pill-hover: #d7defc;
+    --accent-pill-ink: #1f3aa8;
+    --brand-accent: #4263eb;
+    --brand-ink: #202b46;
+    --cancel-edge: #ef4444;
+    --current-week-bg: #eef6ff;
+    --disabled: #c4c9d2;
+    --divider-td: #dde1e8;
+    --duty-bg: #fef9c3;
+    --duty-ink: #713f12;
+    --ill-bg: #e0f2fe;
+    --ill-ink: #075985;
+    --ill-line: #bae6fd;
+    --line-card: #dfe3ea;
+    --line-faint: #f0f1f3;
+    --line-heavy: #cbd5e1;
+    --line-switch: #d6dae6;
+    --line-table: #d9dee8;
+    --moved-edge: #3b82f6;
+    --moved-ink: #1e40af;
+    --note-ink: #b45309;
+    --notice-ink: #1e3a8a;
+    --ok-ink-2: #15803d;
+    --ok-line-2: #a7f3d0;
+    --ok-line-strong: #86efac;
+    --ok-strong: #16a34a;
+    --panel-bg: #1c2333;        /* панель меню: тёмная и в светлой теме */
+    --panel-line: rgba(255, 255, 255, 0.16);
+    --row-hover: #fafbff;
+    --sort-ink: #4338ca;
+    --stat-th: #e9ecf1;
+    --strip-bg: rgba(255, 255, 255, 0.88);
+    --strip-ink: #111111;
+    --stripe-b-th: #eceef2;
+    --stripe-b-th-2: #f4f5f8;
+    --tone-1-bg: #e6ecfa;
+    --warn-line-2: #fde68a;
+
+    /* --- Размеры, общие для расписания --- */
+    --room-size: 16px;          /* кабинет вровень с названием пары (16px) */
+    --room-col: 100px;
+    --radius-card: 16px;
+}
+
+
+/*
+ * Тёмная тема (раунд 83).
+ *
+ * Включается двумя способами:
+ *   data-theme="dark"  — человек выбрал тёмную в шапке сайта;
+ *   без data-theme (или "auto") и тёмная тема в системе телефона/компьютера.
+ * data-theme="light" всегда оставляет светлую. Оба блока ниже одинаковые
+ * (CSS не умеет делить один набор между условием и атрибутом), тест
+ * schedule/test_theme.py проверяет, что они не разошлись.
+ * Цвета тегов, периодов и типов оценок задаёт администратор: они остаются
+ * такими, какие выбраны, подпись на них считает сайт.
+ * Обе тёмные палитры только для экрана (media screen): на печать всегда
+ * идёт светлая, чтобы не тратить тонер и не печатать белое по чёрному (R84).
+ */
+@media screen and (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]):not([data-theme="dark"]) {
+        color-scheme: dark;
+
+        --accent: #5b79f7;
+        --accent-strong: #7b93ff;
+        --accent-ink: #c7d2fe;
+        --accent-soft: #1b2547;
+        --accent-tint: #232f5f;
+        --accent-line: #34447f;
+
+        --exam-bg: #1f2f66;
+        --exam-edge: #6d8bff;
+        --exam-ink: #dbe4ff;
+        --exam-soft: #18234a;
+
+        --ink: #e5e7eb;
+        --ink-strong: #f8fafc;
+        --ink-2: #d1d5db;
+        --ink-3: #b6bdc9;
+        --muted: #94a3b8;
+        --faint: #7a8aa8;
+        --on-dark: #ffffff;
+
+        --page-bg: #0b1020;
+        --surface: #141b2d;
+        --surface-alt: #18213a;
+        --surface-faint: #161e33;
+        --surface-sunken: #0f1626;
+        --line: #263047;
+        --line-strong: #34405c;
+        --line-soft: #1e2740;
+        --frame: #2c3b63;
+        --frame-strong: #5b79f7;
+
+        --head-bg: #1b2f6e;
+        --head-ink: #ffffff;
+        --head-line: #2f4488;
+        --head-hover: #243d8c;
+
+        --danger: #dc2626;
+        --danger-strong: #f87171;
+        --danger-deep: #fca5a5;
+        --danger-soft: #3a1519;
+        --danger-tint: #4a1b20;
+        --danger-line: #6b2a30;
+        --danger-line-strong: #8a3a40;
+
+        --gold: #ffcc00;
+        --gold-deep: #d4a017;
+        --today-bg: #4a3b0a;
+        --today-line: #b08a00;
+        --today-ink: #ffe08a;
+        --warn: #f59e0b;
+        --warn-soft: #33260a;
+        --warn-tint: #43330c;
+        --warn-line: #8a6a14;
+        --warn-ink: #fcd34d;
+
+        --ok: #10b981;
+        --ok-deep: #34d399;
+        --ok-ink: #86efac;
+        --ok-soft: #0f2a1f;
+        --ok-tint: #0f2e22;
+        --ok-line: #1f5a3a;
+
+        --info: #60a5fa;
+        --info-strong: #93c5fd;
+        --info-soft: #12233f;
+        --info-line: #25407a;
+
+        --tip-bg: #334155;
+        --tip-ink: #f8fafc;
+        --loader-ring: #3b4560;
+        --loader-fill: #94a3b8;
+        --loader-ink: #ffffff;
+
+        --accent-faint: #18213f;
+        --accent-hover: #7b93ff;
+        --accent-pill-bg: #232f5f;
+        --accent-pill-hover: #2d3b78;
+        --accent-pill-ink: #c7d2fe;
+        --brand-accent: #8aa2ff;
+        --brand-ink: #e8ecf8;
+        --cancel-edge: #ef4444;
+        --current-week-bg: #16244a;
+        --disabled: #4a5570;
+        --divider-td: #263150;
+        --duty-bg: #3a3209;
+        --duty-ink: #fde68a;
+        --ill-bg: #0f2c40;
+        --ill-ink: #7dd3fc;
+        --ill-line: #1e5a80;
+        --line-card: #2a3552;
+        --line-faint: #1f2942;
+        --line-heavy: #3a4666;
+        --line-switch: #34405c;
+        --line-table: #2c3856;
+        --moved-edge: #60a5fa;
+        --moved-ink: #9db4ff;
+        --note-ink: #fbbf24;
+        --notice-ink: #c7d2fe;
+        --ok-ink-2: #6ee7b7;
+        --ok-line-2: #24664a;
+        --ok-line-strong: #2f7a52;
+        --ok-strong: #34d399;
+        --panel-bg: #0d1424;
+        --panel-line: rgba(255, 255, 255, 0.14);
+        --row-hover: #18213a;
+        --sort-ink: #a5b4fc;
+        --stat-th: #1d2640;
+        --strip-bg: rgba(20, 27, 45, 0.9);
+        --strip-ink: #f1f5f9;
+        --stripe-b-th: #1a2238;
+        --stripe-b-th-2: #171f35;
+        --tone-1-bg: #1a2342;
+        --warn-line-2: #7a5d12;
+    }
+}
+
+@media screen {
+    :root[data-theme="dark"] {
+        color-scheme: dark;
+
+        --accent: #5b79f7;
+        --accent-strong: #7b93ff;
+        --accent-ink: #c7d2fe;
+        --accent-soft: #1b2547;
+        --accent-tint: #232f5f;
+        --accent-line: #34447f;
+
+        --exam-bg: #1f2f66;
+        --exam-edge: #6d8bff;
+        --exam-ink: #dbe4ff;
+        --exam-soft: #18234a;
+
+        --ink: #e5e7eb;
+        --ink-strong: #f8fafc;
+        --ink-2: #d1d5db;
+        --ink-3: #b6bdc9;
+        --muted: #94a3b8;
+        --faint: #7a8aa8;
+        --on-dark: #ffffff;
+
+        --page-bg: #0b1020;
+        --surface: #141b2d;
+        --surface-alt: #18213a;
+        --surface-faint: #161e33;
+        --surface-sunken: #0f1626;
+        --line: #263047;
+        --line-strong: #34405c;
+        --line-soft: #1e2740;
+        --frame: #2c3b63;
+        --frame-strong: #5b79f7;
+
+        --head-bg: #1b2f6e;
+        --head-ink: #ffffff;
+        --head-line: #2f4488;
+        --head-hover: #243d8c;
+
+        --danger: #dc2626;
+        --danger-strong: #f87171;
+        --danger-deep: #fca5a5;
+        --danger-soft: #3a1519;
+        --danger-tint: #4a1b20;
+        --danger-line: #6b2a30;
+        --danger-line-strong: #8a3a40;
+
+        --gold: #ffcc00;
+        --gold-deep: #d4a017;
+        --today-bg: #4a3b0a;
+        --today-line: #b08a00;
+        --today-ink: #ffe08a;
+        --warn: #f59e0b;
+        --warn-soft: #33260a;
+        --warn-tint: #43330c;
+        --warn-line: #8a6a14;
+        --warn-ink: #fcd34d;
+
+        --ok: #10b981;
+        --ok-deep: #34d399;
+        --ok-ink: #86efac;
+        --ok-soft: #0f2a1f;
+        --ok-tint: #0f2e22;
+        --ok-line: #1f5a3a;
+
+        --info: #60a5fa;
+        --info-strong: #93c5fd;
+        --info-soft: #12233f;
+        --info-line: #25407a;
+
+        --tip-bg: #334155;
+        --tip-ink: #f8fafc;
+        --loader-ring: #3b4560;
+        --loader-fill: #94a3b8;
+        --loader-ink: #ffffff;
+
+        --accent-faint: #18213f;
+        --accent-hover: #7b93ff;
+        --accent-pill-bg: #232f5f;
+        --accent-pill-hover: #2d3b78;
+        --accent-pill-ink: #c7d2fe;
+        --brand-accent: #8aa2ff;
+        --brand-ink: #e8ecf8;
+        --cancel-edge: #ef4444;
+        --current-week-bg: #16244a;
+        --disabled: #4a5570;
+        --divider-td: #263150;
+        --duty-bg: #3a3209;
+        --duty-ink: #fde68a;
+        --ill-bg: #0f2c40;
+        --ill-ink: #7dd3fc;
+        --ill-line: #1e5a80;
+        --line-card: #2a3552;
+        --line-faint: #1f2942;
+        --line-heavy: #3a4666;
+        --line-switch: #34405c;
+        --line-table: #2c3856;
+        --moved-edge: #60a5fa;
+        --moved-ink: #9db4ff;
+        --note-ink: #fbbf24;
+        --notice-ink: #c7d2fe;
+        --ok-ink-2: #6ee7b7;
+        --ok-line-2: #24664a;
+        --ok-line-strong: #2f7a52;
+        --ok-strong: #34d399;
+        --panel-bg: #0d1424;
+        --panel-line: rgba(255, 255, 255, 0.14);
+        --row-hover: #18213a;
+        --sort-ink: #a5b4fc;
+        --stat-th: #1d2640;
+        --strip-bg: rgba(20, 27, 45, 0.9);
+        --strip-ink: #f1f5f9;
+        --stripe-b-th: #1a2238;
+        --stripe-b-th-2: #171f35;
+        --tone-1-bg: #1a2342;
+        --warn-line-2: #7a5d12;
+    }
+}

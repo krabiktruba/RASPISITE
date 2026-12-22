@@ -1,0 +1,245 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="constructor-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Конструктор</p>
+            <h1>РАСПИСАНИЕ</h1>
+        </div>
+        <div class="page-head-actions">
+            {% include "diary/constructor_tabs.html" %}
+        </div>
+    </header>
+
+    <section class="users-card hours-pick-card" aria-labelledby="hours-pick-title">
+        <h2 id="hours-pick-title">Группа и семестр</h2>
+        <form method="get" class="hours-pick">
+            <div class="grade-field">
+                <label for="hours-group">Группа</label>
+                <select id="hours-group" name="group">
+                    <option value="">— выбери группу —</option>
+                    {% for item in groups %}
+                        <option value="{{ item.pk }}"{% if group and item.pk == group.pk %} selected{% endif %}>{{ item.group_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="grade-field">
+                <label for="hours-semester">Семестр</label>
+                <select id="hours-semester" name="semester">
+                    {% for item in semesters %}
+                        <option value="{{ item.pk }}"{% if semester and item.pk == semester.pk %} selected{% endif %}>{{ item.semester_number }} семестр: {{ item.start_date|date:"d.m.Y" }} — {{ item.end_date|date:"d.m.Y" }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="date-nav-link">Показать</button>
+        </form>
+        <p class="users-hint">
+            Одна пара — {{ hours_per_pair }} академических часа, академический
+            час — {{ minutes_per_hour }} минут. Ячейка «верх/низ» считается как
+            полпары в неделю. Считаем по группе: потоков и подгрупп нет.
+        </p>
+    </section>
+
+    {% if not semesters %}
+        <section class="users-card">
+            <p class="users-hint">Семестров пока нет. Задай их в Кузне, и калькулятор заработает.</p>
+        </section>
+    {% elif not group %}
+        <section class="users-card">
+            <p class="users-hint">Выбери группу: покажу её предметы, нормы часов и расчёт под расписание.</p>
+        </section>
+    {% else %}
+
+        <section class="users-card hours-card" aria-labelledby="hours-title">
+            <h2 id="hours-title">Часы по предметам: {{ group.group_name }}</h2>
+            <p class="users-hint">
+                «Всего» — норма семестра. Виды часов (теория, практика…) вместе
+                не могут быть больше «всего». Пустое поле — ноль; если у предмета
+                всё пусто, нормы у него нет.
+            </p>
+
+            {% if not calc.rows %}
+                <p class="users-hint">К группе не привязано ни одного предмета: добавь их в Кузне.</p>
+            {% else %}
+                <form method="post" class="hours-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="group" value="{{ group.pk }}">
+                    <input type="hidden" name="semester" value="{{ semester.pk }}">
+
+                    <div class="workshop-table-wrap">
+                        <table class="users-table hours-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Предмет</th>
+                                    {% for field in calc.rows.0.fields %}
+                                        <th scope="col">{{ field.label }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in calc.rows %}
+                                    <tr{% if row.errors %} class="is-invalid"{% endif %}>
+                                        <th scope="row">
+                                            {{ row.pair.pair_name }}
+                                            <span class="student-lesson-teacher">{{ row.pair.teacher.teacher_name }}</span>
+                                            {% for problem in row.errors %}
+                                                <span class="grade-error">{{ problem }}</span>
+                                            {% endfor %}
+                                        </th>
+                                        {% for field in row.fields %}
+                                            <td>
+                                                <input type="text" inputmode="numeric"
+                                                       name="{{ field.name }}"
+                                                       value="{{ field.value }}"
+                                                       aria-label="{{ field.label }}: {{ row.pair.pair_name }}"
+                                                       class="hours-input{% if row.errors %} is-invalid{% endif %}">
+                                            </td>
+                                        {% endfor %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="hours-actions">
+                        <button type="submit" class="date-nav-link edit-link">Сохранить часы</button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+
+        <section class="users-card hours-card" aria-labelledby="calc-title">
+            <h2 id="calc-title">Калькулятор часов</h2>
+            <p class="users-hint">
+                Расписание берётся целиком за семестр: учтены версии шаблона,
+                праздники, воскресенья, отменённые занятия и периоды, когда
+                занятий нет. «Проведено» не нужно: считаем весь семестр по плану.
+            </p>
+
+            {% if not calc.has_norms %}
+                <p class="users-hint">Введи «всего» хотя бы у одного предмета, и здесь появится расчёт.</p>
+            {% else %}
+                <form method="get" class="hours-calc-form">
+                    <input type="hidden" name="group" value="{{ group.pk }}">
+                    <input type="hidden" name="semester" value="{{ semester.pk }}">
+
+                    <div class="hours-until">
+                        <div class="grade-field">
+                            <label for="hours-until">Набрать норму к дате</label>
+                            <input type="date" id="hours-until" name="until"
+                                   value="{{ until_value }}"
+                                   min="{{ semester.start_date|date:'Y-m-d' }}"
+                                   max="{{ semester.end_date|date:'Y-m-d' }}">
+                        </div>
+                        <p class="users-hint">
+                            Пусто — до конца семестра ({{ semester.end_date|date:"d.m.Y" }}).
+                            Сейчас считаю по {{ calc.until|date:"d.m.Y" }}:
+                            {{ calc.days }} учебных дней = {{ calc.weeks_text }} нед.
+                        </p>
+                    </div>
+
+                    <div class="workshop-table-wrap">
+                        <table class="users-table hours-table hours-calc">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Предмет</th>
+                                    <th scope="col">Норма, ч</th>
+                                    <th scope="col">Даёт расписание, ч</th>
+                                    <th scope="col">Разница</th>
+                                    <th scope="col">Нужно пар в неделю</th>
+                                    <th scope="col">Стоит пар в неделю</th>
+                                    <th scope="col">Свои пары в неделю</th>
+                                    <th scope="col">Норма наберётся к</th>
+                                    <th scope="col">Статус</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in calc.rows %}
+                                    <tr class="hours-status is-{{ row.status }}">
+                                        <th scope="row">{{ row.pair.pair_name }}</th>
+                                        <td>{{ row.total|default:"—" }}{% if row.total %} <span class="hours-sub">({{ row.norm_pairs }} пар)</span>{% endif %}</td>
+                                        <td>{{ row.plan_hours }} <span class="hours-sub">({{ row.plan_pairs }} пар)</span></td>
+                                        <td>{{ row.balance|default:"—" }}</td>
+                                        <td>{{ row.need_text }}</td>
+                                        <td>{{ row.standing_text }}</td>
+                                        <td>
+                                            <input type="text" inputmode="decimal"
+                                                   name="w{{ row.pair.pk }}"
+                                                   value="{{ row.weekly_value }}"
+                                                   placeholder="{{ row.standing_text }}"
+                                                   aria-label="Пар в неделю: {{ row.pair.pair_name }}"
+                                                   class="hours-input{% if row.weekly_error %} is-invalid{% endif %}">
+                                            {% if row.weekly_error %}<span class="grade-error">{{ row.weekly_error }}</span>{% endif %}
+                                        </td>
+                                        <td{% if row.total and not row.reach_ok %} class="hours-bad"{% endif %}>{{ row.reach_text }}</td>
+                                        <td><span class="hours-badge is-{{ row.status }}">{{ row.status_text }}</span></td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="hours-actions">
+                        <button type="submit" class="date-nav-link">Посчитать</button>
+                        <a class="date-nav-link" href="{% url 'constructor_schedule' %}?group={{ group.pk }}&amp;semester={{ semester.pk }}">Сбросить</a>
+                    </div>
+                </form>
+
+                <p class="users-hint">
+                    «Нужно пар в неделю» — норма в парах, разделённая на учебные
+                    недели до выбранной даты; рядом округление вверх («4,3 → ставить 5»).
+                    «Стоит» — сколько в действующем шаблоне. Своё число в колонке
+                    «Свои пары» заменяет шаблон при подсчёте даты: к какому числу
+                    норма наберётся.
+                </p>
+            {% endif %}
+        </section>
+
+        <section class="users-card hours-card" aria-labelledby="pattern-title">
+            <h2 id="pattern-title">Шаблон расписания</h2>
+
+            {% if pattern.empty %}
+                <p class="users-hint">В расписании группы пока нет пар.</p>
+            {% else %}
+                <p class="users-hint">
+                    Действующая версия{% if pattern.versioned %} (с {{ pattern.start|date:"d.m.Y" }}){% endif %}. Только просмотр, правок на даты здесь нет.
+                </p>
+                <div class="workshop-table-wrap">
+                    <table class="users-table hours-pattern">
+                        <thead>
+                            <tr>
+                                <th scope="col">№</th>
+                                {% for label in pattern.weekdays %}
+                                    <th scope="col">{{ label }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in pattern.rows %}
+                                <tr>
+                                    <th scope="row">{{ row.number }}</th>
+                                    {% for cell in row.cells %}
+                                        <td>
+                                            {% for item in cell %}
+                                                <span class="hours-cell">{{ item.name }}{% if item.week %} <span class="hours-sub">{{ item.week }}</span>{% endif %}</span>
+                                            {% endfor %}
+                                        </td>
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+
+            <p class="hours-actions">
+                <a class="date-nav-link" href="{{ editor_url }}">Править шаблон</a>
+                <a class="date-nav-link" href="{% url 'group_schedule' group_id=group.pk %}">Расписание группы</a>
+            </p>
+        </section>
+
+    {% endif %}
+</div>
+{% endblock %}

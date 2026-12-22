@@ -24,6 +24,11 @@ WEEK_LABELS = {
 
 WEEK_SHORT = {WEEK_UPPER: "верх.", WEEK_LOWER: "ниж."}
 
+# Сколько ячеек с верхней и нижней неделей может быть у группы в один день:
+# больше одной расписание делает пёстрым и трудным для чтения.
+# Ограничение следят редактор группы и загрузка CSV; в базе его нет.
+MAX_SPLIT_CELLS_PER_DAY = 1
+
 # Названия для CSV: допускаем и короткие формы
 WEEK_BY_NAME = {
     "": WEEK_EVERY,
@@ -96,3 +101,19 @@ def compatible(first, second):
 
 def week_label(week):
     return WEEK_LABELS.get(week, "")
+
+
+def split_limit_text(day_name, numbers):
+    """Сообщение, когда в один день у группы слишком много ячеек «верх/низ».
+
+    Текст написан для ограничения «одна ячейка»; при другом значении
+    MAX_SPLIT_CELLS_PER_DAY поправьте и его.
+    """
+    listed = ", ".join(str(number) for number in sorted(numbers))
+
+    return (
+        f"{day_name}: в один день у группы может быть только одна ячейка "
+        f"с верхней и нижней неделей, а выбрано {len(numbers)} "
+        f"(пары {listed}). Оставьте разделённой одну, остальные сделайте "
+        f"обычными."
+    )

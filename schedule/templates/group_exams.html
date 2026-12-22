@@ -1,0 +1,195 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="exam-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{{ group.group_name }}
+                {% include "group_meta.html" with group=group %}</p>
+            <h1>ЭКЗАМЕНЫ</h1>
+        </div>
+
+        <div class="page-head-actions">
+            {% include "edit_modes.html" with mode="exams" %}
+            <a class="date-nav-link"
+               href="{% url 'group_schedule' group_id=group.group_id %}">
+                ← К расписанию
+            </a>
+        </div>
+    </header>
+
+    {% if errors %}
+        <div class="edit-errors" role="alert">
+            <strong>Событие не сохранено:</strong>
+            <ul>
+                {% for error in errors %}
+                    <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <p class="users-hint exam-hint">
+        Выбери день в календаре (подходят только дни периода «Сессия») и
+        заполни форму. В день события у группы нет обычных пар: в расписании
+        будет синяя плашка. Второе событие в день допустимо только если это
+        консультация; одна аудитория не может быть занята двумя событиями сразу.
+    </p>
+
+    {% if not has_session %}
+        <p class="users-hint exam-warn">
+            В этом месяце у группы нет периода «Сессия». Задай его в Кузне:
+            «Периоды» → влияние «Экзаменационная сессия» (для всех групп или
+            только для этой).
+        </p>
+    {% endif %}
+
+    <div class="exam-layout">
+
+        <section class="users-card exam-calendar-card" aria-labelledby="exam-cal-title">
+            <nav class="exam-month-nav" aria-label="Месяц">
+                <a class="date-nav-link" href="{{ prev_url }}">←</a>
+                <h2 id="exam-cal-title">{{ month_label }}</h2>
+                <a class="date-nav-link" href="{{ next_url }}">→</a>
+            </nav>
+
+            <table class="exam-calendar">
+                <thead>
+                    <tr>
+                        {% for label in weekday_labels %}<th scope="col">{{ label }}</th>{% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in calendar_rows %}
+                        <tr>
+                            {% for cell in row %}
+                                <td class="exam-day{% if cell.other_month %} is-other{% endif %}{% if cell.session %} is-session{% endif %}{% if cell.holiday %} is-holiday{% endif %}{% if cell.sunday %} is-sunday{% endif %}{% if cell.today %} is-today{% endif %}{% if cell.selected %} is-selected{% endif %}{% if cell.count %} has-event{% endif %}">
+                                    {% if cell.pickable %}
+                                        <a href="{{ cell.url }}" aria-label="{{ cell.date|date:'j E' }}{% if cell.count %}, событий: {{ cell.count }}{% endif %}">{{ cell.number }}{% if cell.count %}<span class="exam-dot" aria-hidden="true"></span>{% endif %}</a>
+                                    {% else %}
+                                        <span>{{ cell.number }}</span>
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <ul class="exam-legend">
+                <li><span class="exam-swatch is-session"></span> сессия</li>
+                <li><span class="exam-swatch is-event"></span> есть событие</li>
+                <li><span class="exam-swatch is-holiday"></span> праздник</li>
+            </ul>
+        </section>
+
+        <section class="users-card exam-form-card" aria-labelledby="exam-form-title">
+            <h2 id="exam-form-title">
+                {% if editing %}Правка события{% else %}Новое событие{% endif %}{% if selected %}: {{ selected|date:"d.m.Y" }}{% endif %}
+            </h2>
+
+            {% if not selected %}
+                <p class="users-hint">Сначала выбери день в календаре.</p>
+            {% else %}
+                {% if selected_events and not editing %}
+                    <div class="exam-day-plates">
+                        {% include "exam_plates.html" with plates=selected_events %}
+                    </div>
+                {% endif %}
+
+                <form method="post" class="exam-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="date" value="{{ selected|date:'Y-m-d' }}">
+                    <input type="hidden" name="month" value="{{ month_value }}">
+                    {% if editing %}<input type="hidden" name="event_id" value="{{ editing.pk }}">{% endif %}
+
+                    <div class="grade-field">
+                        <label for="exam-kind">Вид</label>
+                        <select id="exam-kind" name="kind">
+                            {% for value, label in kind_choices %}
+                                <option value="{{ value }}"{% if form.kind == value %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="grade-field">
+                        <label for="exam-pair">Предмет</label>
+                        <select id="exam-pair" name="pair" required>
+                            <option value="">— выбери предмет —</option>
+                            {% for pair in pair_choices %}
+                                <option value="{{ pair.pk }}"{% if form.pair == pair.pk|stringformat:"s" %} selected{% endif %}>{{ pair.pair_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="grade-field">
+                        <label for="exam-time">Время</label>
+                        <input type="text" id="exam-time" name="time_text" maxlength="{{ time_max }}"
+                               value="{{ form.time_text }}" placeholder="например, 9:00">
+                    </div>
+
+                    <div class="grade-field">
+                        <label for="exam-room">Аудитория</label>
+                        <input type="text" id="exam-room" name="room" value="{{ form.room }}" placeholder="например, 214">
+                    </div>
+
+                    <div class="grade-field">
+                        <label for="exam-examiner">Экзаменатор</label>
+                        <select id="exam-examiner" name="examiner">
+                            <option value="">— преподаватель предмета —</option>
+                            {% for teacher in teacher_choices %}
+                                <option value="{{ teacher.pk }}"{% if form.examiner == teacher.pk|stringformat:"s" %} selected{% endif %}>{{ teacher.teacher_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="grade-field">
+                        <label for="exam-commission">Комиссия</label>
+                        <input type="text" id="exam-commission" name="commission" maxlength="{{ commission_max }}"
+                               value="{{ form.commission }}" placeholder="ФИО через запятую, можно внешнего члена">
+                    </div>
+
+                    <div class="grade-field">
+                        <label for="exam-note">Примечание</label>
+                        <input type="text" id="exam-note" name="note" maxlength="{{ note_max }}"
+                               value="{{ form.note }}">
+                    </div>
+
+                    <div class="hours-actions">
+                        <button type="submit" class="date-nav-link edit-link">{% if editing %}Сохранить{% else %}Поставить{% endif %}</button>
+                        {% if editing %}
+                            <a class="date-nav-link" href="?month={{ month_value }}&amp;date={{ selected|date:'Y-m-d' }}">Отмена</a>
+                        {% endif %}
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="users-card exam-list-card" aria-labelledby="exam-list-title">
+        <h2 id="exam-list-title">События месяца</h2>
+
+        {% for item in events %}
+            <div class="exam-list-item">
+                <div class="exam-list-date">{{ item.event.date|date:"d.m" }}</div>
+                <div class="exam-list-plate">
+                    {% include "exam_plates.html" with plates=item.plate_list %}
+                </div>
+                <div class="exam-list-actions">
+                    <a class="date-nav-link" href="{{ item.edit_url }}">Править</a>
+                    {% if item.event.kind != "consult" %}<a class="date-nav-link" href="{% url 'exam_event' item.event.pk %}">Допуск и оценки</a>{% endif %}
+                    <form method="post" onsubmit="return confirm('Удалить событие?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="event_id" value="{{ item.event.pk }}">
+                        <button type="submit" class="date-nav-link danger-link">Удалить</button>
+                    </form>
+                </div>
+            </div>
+        {% empty %}
+            <p class="users-hint">В этом месяце у группы событий нет.</p>
+        {% endfor %}
+    </section>
+</div>
+{% endblock %}

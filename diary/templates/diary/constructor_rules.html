@@ -1,0 +1,100 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="constructor-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Конструктор</p>
+            <h1>ПРАВИЛА</h1>
+        </div>
+        <div class="page-head-actions">
+            {% include "diary/constructor_tabs.html" %}
+        </div>
+    </header>
+
+    <section class="users-card" aria-labelledby="rules-title">
+        <h2 id="rules-title">Нагрузка преподавателей</h2>
+        <p class="users-hint">
+            Пределы только предупреждают: поставить пару сверх предела можно,
+            сайт покажет замечание в «Нагрузке», при сохранении расписания
+            группы и после замены, переноса или обмена пар. Пустое поле —
+            предела нет. Одна пара — 2 академических часа.
+        </p>
+
+        <form method="post" class="rules-form">
+            {% csrf_token %}
+
+            <div class="grade-field">
+                <label for="rule-week">Часов в неделю не больше</label>
+                <input type="text" inputmode="numeric" id="rule-week"
+                       name="max_week_hours" value="{{ week_value }}"
+                       placeholder="например, 36"
+                       class="{% if errors.max_week_hours %}is-invalid{% endif %}">
+                {% if errors.max_week_hours %}<p class="grade-error">{{ errors.max_week_hours }}</p>{% endif %}
+            </div>
+
+            <div class="grade-field">
+                <label for="rule-day">Пар в день не больше</label>
+                <input type="text" inputmode="numeric" id="rule-day"
+                       name="max_day_pairs" value="{{ day_value }}"
+                       placeholder="например, 4"
+                       class="{% if errors.max_day_pairs %}is-invalid{% endif %}">
+                {% if errors.max_day_pairs %}<p class="grade-error">{{ errors.max_day_pairs }}</p>{% endif %}
+            </div>
+
+            <div class="hours-actions">
+                <button type="submit" class="date-nav-link edit-link">Сохранить</button>
+                <a class="date-nav-link" href="{% url 'teachers_load' %}">Открыть нагрузку</a>
+            </div>
+        </form>
+    </section>
+
+    <section class="users-card" aria-labelledby="admission-title">
+        <h2 id="admission-title">Допуск и пересдача</h2>
+        <p class="users-hint">
+            К экзамену, зачёту, защите и квалификационному студент не допускается,
+            если его средний балл по предмету до дня события ниже границы или
+            пропусков («Н») больше предела. Пустое поле — такого правила нет.
+            Администратор может допустить или не допустить любого вручную на
+            странице события. Оценка ниже границы «низкой» отправляет студента
+            в список для пересдачи.
+        </p>
+
+        <form method="post" class="rules-form">
+            {% csrf_token %}
+            <input type="hidden" name="form" value="admission">
+
+            <div class="grade-field">
+                <label for="rule-pass">Низкая оценка — ниже, баллов</label>
+                <input type="text" inputmode="numeric" id="rule-pass"
+                       name="pass_score" value="{{ pass_value }}"
+                       class="{% if admission_errors.pass_score %}is-invalid{% endif %}">
+                {% if admission_errors.pass_score %}<p class="grade-error">{{ admission_errors.pass_score }}</p>{% endif %}
+            </div>
+
+            <div class="grade-field">
+                <label for="rule-average">Допуск: средний балл не ниже</label>
+                <input type="text" inputmode="numeric" id="rule-average"
+                       name="min_average" value="{{ average_value }}"
+                       placeholder="например, 50"
+                       class="{% if admission_errors.min_average %}is-invalid{% endif %}">
+                {% if admission_errors.min_average %}<p class="grade-error">{{ admission_errors.min_average }}</p>{% endif %}
+            </div>
+
+            <div class="grade-field">
+                <label for="rule-absences">Допуск: пропусков («Н») не больше</label>
+                <input type="text" inputmode="numeric" id="rule-absences"
+                       name="max_absences" value="{{ absences_value }}"
+                       placeholder="например, 10"
+                       class="{% if admission_errors.max_absences %}is-invalid{% endif %}">
+                {% if admission_errors.max_absences %}<p class="grade-error">{{ admission_errors.max_absences }}</p>{% endif %}
+            </div>
+
+            <div class="hours-actions">
+                <button type="submit" class="date-nav-link edit-link">Сохранить</button>
+            </div>
+        </form>
+    </section>
+</div>
+{% endblock %}

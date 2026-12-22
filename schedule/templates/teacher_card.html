@@ -1,4 +1,5 @@
 {% extends "main.html" %}
+{% load modelinks %}
 
 {% block content %}
 <div class="daily-page">
@@ -33,7 +34,7 @@
             <dt>Курирует</dt>
             <dd>
                 {% for group in curated_groups %}
-                    <a href="{% url 'group_card' group_id=group.pk %}">{{ group.group_name }}</a>{% if not forloop.last %}<span class="profile-sep">,</span>{% endif %}
+                    <a href="{% group_href group.pk %}">{{ group.group_name }}</a>{% if not forloop.last %}<span class="profile-sep">,</span>{% endif %}
                 {% empty %}
                     <span class="users-hint">нет</span>
                 {% endfor %}
@@ -63,7 +64,7 @@
                     {% for pair in pairs %}
                         <li>
                             <span class="main">{{ pair.pair_name }}</span>
-                            <span class="muted">{% for group in pair.groups.all %}<a href="{% url 'group_card' group_id=group.pk %}">{{ group.group_name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}группы не привязаны{% endfor %}</span>
+                            <span class="muted">{% for group in pair.groups.all %}<a href="{% group_href group.pk %}">{{ group.group_name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}группы не привязаны{% endfor %}</span>
                         </li>
                     {% endfor %}
                 </ul>

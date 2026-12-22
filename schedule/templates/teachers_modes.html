@@ -1,0 +1,12 @@
+{# Переключатель «Расписание | Нагрузка» на страницах преподавателей #}
+{% if can_see_load %}
+    <div class="mode-switch" role="group" aria-label="Что показывать">
+        {% if load_mode %}
+            <a class="mode-switch-item" href="{{ schedule_url }}">Расписание</a>
+            <span class="mode-switch-item is-active" aria-current="page">Нагрузка</span>
+        {% else %}
+            <span class="mode-switch-item is-active" aria-current="page">Расписание</span>
+            <a class="mode-switch-item" href="{{ load_url }}">Нагрузка</a>
+        {% endif %}
+    </div>
+{% endif %}

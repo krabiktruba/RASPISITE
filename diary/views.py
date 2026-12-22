@@ -10,7 +10,6 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-
 from schedule.access import (
     can_view_group_students,
     full_name,
@@ -26,6 +25,8 @@ from schedule.dates import (
     week_start,
 )
 from schedule.models import (
+    GRADING_CREDIT,
+    GRADING_PERCENT,
     ROLE_ADMIN,
     ROLE_STUDENT,
     ROLE_TEACHER,
@@ -33,37 +34,62 @@ from schedule.models import (
     GroupTag,
     Profile,
 )
-
 from schedule.modes import MODE_DIARY, remember_mode, switch_on_diary
 
+from .closing import closed_ranges, is_locked
+from .grade_types import (
+    default_type,
+    options_for,
+    tone_style,
+    type_hint,
+)
 from .lessons import (
     can_grade,
+    edit_expired,
     subject_notes,
     teacher_day_lessons,
     teacher_group_ids,
     teaches_in_group,
     week_lessons,
 )
-from .student_marks import student_week
 from .models import (
+    CREDIT_KINDS,
     MARK_ABSENT,
+    MARK_FAIL,
     MARK_ILL,
+    MARK_PASS,
     MARK_SCORE,
     MAX_SCORE,
     MIN_SCORE,
+    GradeType,
     Mark,
 )
+from .student_marks import student_week
 
 # Что вводят вместо числа: «Н» (не был) и «Б» (болеет). Латинские буквы
 # принимаются потому, что H/N и B на клавиатуре легко спутать с русскими.
 ABSENT_WORDS = {"н", "h", "n"}
 ILL_WORDS = {"б", "b"}
+# Зачётные предметы: «З» — зачтено, «НЗ» — не зачтено
+PASS_WORDS = {"з", "зач", "зачет", "зачёт", "зачтено"}
+FAIL_WORDS = {
+    "нз", "нзач", "незач", "незачет", "незачёт", "не зач", "не зачет",
+    "не зачёт", "не зачтено",
+}
 
 # Ширина столбцов таблицы, px (те же числа в style.css: .diary-grid)
 STUDENT_COLUMN_WIDTH = 184
 MARK_COLUMN_WIDTH = 88
 
-INPUT_HINT = "Число от 0 до 100, «Н» или «Б»; пусто — без оценки"
+INPUT_HINT = (
+    "Число от 0 до 100, «Н» или «Б»; в зачётных предметах — «З» или «НЗ»; "
+    "пусто — без оценки"
+)
+
+NOT_CREDIT_ERROR = (
+    "Зачёт ставят только по зачётным предметам (тип предмета задают в Кузне)"
+)
+CREDIT_ONLY_ERROR = "Предмет зачётный: поставьте «З» или «НЗ» (или «Н», «Б»)"
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +112,12 @@ def parse_mark(text):
     if value in ILL_WORDS:
         return MARK_ILL, None
 
+    if value in PASS_WORDS:
+        return MARK_PASS, None
+
+    if value in FAIL_WORDS:
+        return MARK_FAIL, None
+
     if value.isascii() and value.isdigit():
         score = int(value)
 
@@ -93,6 +125,20 @@ def parse_mark(text):
             return MARK_SCORE, score
 
     raise ValueError(INPUT_HINT)
+
+
+def check_grading(value, grading):
+    """Подходит ли введённое значение предмету: текст ошибки или "".
+
+    Зачётный предмет принимает «З», «НЗ», «Н» и «Б»; процентный — баллы,
+    «Н» и «Б». value — результат parse_mark (не None).
+    """
+    kind = value[0]
+
+    if grading == GRADING_CREDIT:
+        return CREDIT_ONLY_ERROR if kind == MARK_SCORE else ""
+
+    return NOT_CREDIT_ERROR if kind in CREDIT_KINDS else ""
 
 
 # ---------------------------------------------------------------------------
@@ -132,30 +178,44 @@ def _group_url(group_id, day):
     )
 
 
-def _save_marks(user, items, marks):
+def _slot_key(mark):
+    return (mark.pair_id, mark.lesson_date, mark.pair_number)
+
+
+def _save_marks(user, items, marks, types=None, retype=None):
     """Записывает оценки таблицы, возвращает число изменённых записей.
 
     items — [(id студента, занятие, (вид, баллы) или None)]; None удаляет
     запись. marks — уже существующие записи {(студент, пара, дата, номер)}.
-    Всё сохраняется одной транзакцией; запись без изменений не трогается.
+    types — {(пара, дата, номер): id типа} для новых оценок столбца;
+    retype — столбцы, у которых тип выбрали заново: он ставится всем оценкам
+    баллами в этом столбце. Всё сохраняется одной транзакцией; запись без
+    изменений не трогается.
     """
     teacher_id = own_teacher_id(user)
+    types = types or {}
+    retype = retype or {}
     changed = 0
+    gone = set()
 
     with transaction.atomic():
         for student_id, lesson, value in items:
             slot = (student_id, lesson["pair_id"], lesson["day"],
                     lesson["number"])
+            column = (lesson["pair_id"], lesson["day"], lesson["number"])
             current = marks.get(slot)
 
             if value is None:
                 if current is not None:
                     current.delete()
+                    gone.add(slot)
                     changed += 1
 
                 continue
 
             kind, score = value
+            # У «Н» и «Б» типа нет; «З» и «НЗ» всегда «Зачёт»
+            type_id = None if kind in (MARK_ABSENT, MARK_ILL) else types.get(column)
 
             if current is None:
                 Mark.objects.create(
@@ -165,6 +225,7 @@ def _save_marks(user, items, marks):
                     pair_number=lesson["number"],
                     kind=kind,
                     score=score,
+                    grade_type_id=type_id,
                     teacher_id=teacher_id,
                 )
                 changed += 1
@@ -172,11 +233,114 @@ def _save_marks(user, items, marks):
             elif current.kind != kind or current.score != score:
                 current.kind = kind
                 current.score = score
+
+                if kind in (MARK_ABSENT, MARK_ILL) or kind in CREDIT_KINDS:
+                    current.grade_type_id = type_id
+                elif column not in retype:
+                    # Свой тип у оценки остаётся, если он уже был
+                    current.grade_type_id = current.grade_type_id or type_id
+
                 current.teacher_id = teacher_id
                 current.save()
                 changed += 1
 
+        for slot, mark in marks.items():
+            column = _slot_key(mark)
+            type_id = retype.get(column)
+
+            if (
+                type_id is None
+                or slot in gone
+                or mark.kind != MARK_SCORE
+                or mark.grade_type_id == type_id
+            ):
+                continue
+
+            mark.grade_type_id = type_id
+            mark.save(update_fields=["grade_type", "updated_at"])
+            changed += 1
+
     return changed
+
+
+def _attach_types(columns, marks):
+    """Тип каждого столбца: самый частый среди его оценок, иначе «обычная».
+
+    Столбец получает type (тип), type_style, type_hint и type_options —
+    варианты для выбора (скрытые типы не предлагаются, кроме текущего).
+    """
+    by_column = {}
+
+    for mark in marks.values():
+        if mark.kind == MARK_SCORE and mark.grade_type_id:
+            counts = by_column.setdefault(_slot_key(mark), {})
+            counts[mark.grade_type_id] = counts.get(mark.grade_type_id, 0) + 1
+
+    all_types = list(GradeType.objects.all())
+    types = {item.pk: item for item in all_types}
+    fallback = default_type()
+    credit = next((item for item in all_types if item.code == "credit"), None)
+
+    for column in columns:
+        lesson = column["lesson"]
+        counts = by_column.get(
+            (lesson["pair_id"], lesson["day"], lesson["number"]), {}
+        )
+        current = fallback
+
+        if counts:
+            current = types[max(counts, key=lambda key: (counts[key], -key))]
+
+        if column["credit"] and credit is not None:
+            # Зачётный предмет: тип один, выбирать нечего
+            current = credit
+
+        column["type"] = current
+        column["type_style"] = tone_style(current)
+        column["type_hint"] = type_hint(current)
+        column["type_options"] = (
+            [] if column["credit"] else options_for(all_types, current)
+        )
+
+
+def _chosen_types(post, columns):
+    """Выбор типов из формы: (типы новых оценок, смена типа, ошибки).
+
+    Тип «меняли», только если выбранный в списке отличается от того, что
+    стоял при открытии формы (поле ot_…). Так устаревшая страница не
+    перекрасит столбец, который за это время изменили.
+    """
+    types = {}
+    retype = {}
+    errors = []
+
+    for column in columns:
+        lesson = column["lesson"]
+        key = (lesson["pair_id"], lesson["day"], lesson["number"])
+        types[key] = column["type"].pk
+        raw = post.get(f"t_{column['name']}")
+
+        if raw is None or column["credit"]:
+            continue
+
+        allowed = {item.pk for item in column["type_options"]}
+
+        if not (raw.isascii() and raw.isdigit()) or int(raw) not in allowed:
+            errors.append(
+                f"Тип оценок в столбце «{column['subject']}» выбран неверно."
+            )
+            continue
+
+        chosen = int(raw)
+        original = post.get(f"ot_{column['name']}", "").strip()
+
+        if original.isdigit() and int(original) == chosen:
+            continue
+
+        types[key] = chosen
+        retype[key] = chosen
+
+    return types, retype, errors
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +377,7 @@ def diary_group(request, group_id):
     students = _students_of(group)
     days = []
     columns = []
+    locks = closed_ranges(group.pk)
 
     for day, lessons in week_lessons(group.pk, monday):
         cells = []
@@ -232,7 +397,17 @@ def diary_group(request, group_id):
                     f"{lesson['pair_id']}_{day.isoformat()}_"
                     f"{lesson['number']}"
                 ),
-                "editable": can_grade(request.user, lesson) and day <= today,
+                "locked": is_locked(locks, lesson["pair_id"], day),
+                "expired": (
+                    can_grade(request.user, lesson) and day <= today
+                    and edit_expired(request.user, day, today)
+                ),
+                "editable": (
+                    can_grade(request.user, lesson) and day <= today
+                    and not is_locked(locks, lesson["pair_id"], day)
+                    and not edit_expired(request.user, day, today)
+                ),
+                "credit": lesson["pair"].grading == GRADING_CREDIT,
                 "first_of_day": not cells,
             }
             cells.append(column)
@@ -263,6 +438,8 @@ def diary_group(request, group_id):
         return (student["user"].pk, lesson["pair_id"], lesson["day"],
                 lesson["number"])
 
+    _attach_types(columns, marks)
+
     editable_columns = [column for column in columns if column["editable"]]
     entered = {}
     errors = {}
@@ -273,6 +450,9 @@ def diary_group(request, group_id):
 
         items = []
         conflicts = 0
+        types, retype, type_errors = _chosen_types(
+            request.POST, editable_columns
+        )
 
         for column in editable_columns:
             for student in students:
@@ -301,6 +481,15 @@ def diary_group(request, group_id):
                     errors[field] = str(error)
                     continue
 
+                wrong = check_grading(
+                    value,
+                    GRADING_CREDIT if column["credit"] else GRADING_PERCENT,
+                ) if value else ""
+
+                if wrong:
+                    errors[field] = wrong
+                    continue
+
                 if original is not None and original.strip() != shown:
                     now = (current.kind, current.score) if current else None
 
@@ -314,9 +503,14 @@ def diary_group(request, group_id):
 
                 items.append((student["user"].pk, column["lesson"], value))
 
-        if not errors:
+        for message in type_errors:
+            messages.error(request, message)
+
+        if not errors and not type_errors:
             try:
-                saved = _save_marks(request.user, items, marks)
+                saved = _save_marks(
+                    request.user, items, marks, types, retype
+                )
             except IntegrityError:
                 # Две отправки одной ячейки одновременно: вторая уже не нужна
                 messages.error(
@@ -334,13 +528,15 @@ def diary_group(request, group_id):
 
             return redirect(request.get_full_path())
 
-        messages.error(
-            request,
-            "Пока вы редактировали, оценки изменили. Ничего не сохранено: "
-            "проверьте отмеченные ячейки."
-            if conflicts and conflicts == len(errors)
-            else "Исправьте отмеченные ячейки: пока ничего не сохранено.",
-        )
+        if errors:
+            messages.error(
+                request,
+                "Пока вы редактировали, оценки изменили. Ничего не "
+                "сохранено: проверьте отмеченные ячейки."
+                if conflicts and conflicts == len(errors)
+                else "Исправьте отмеченные ячейки: пока ничего не "
+                "сохранено.",
+            )
 
     rows = []
 
@@ -403,7 +599,7 @@ def _group_list(groups, query, raw_tag):
     """
     total = groups.count()
     tags = list(
-        GroupTag.objects.filter(group__in=groups)
+        GroupTag.objects.filter(groups__in=groups)
         .distinct().order_by("tag_name", "tag_id")
     )
     tag = next((item for item in tags if str(item.pk) == raw_tag), None)

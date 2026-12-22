@@ -1,0 +1,130 @@
+{% extends "main.html" %}
+{% load people %}
+
+{% block content %}
+<div class="daily-page" id="load-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Преподаватели</p>
+            <h1>НАГРУЗКА</h1>
+        </div>
+
+        <div class="page-head-actions">
+            {% include "teachers_modes.html" %}
+
+            <div class="shift-picker">
+                <span class="shift-picker-title">Смена</span>
+
+                <div class="shift-switch" role="group" aria-label="Смена">
+                    {% for link in shift_links %}
+                        <a class="shift-button{% if link.selected %} is-selected{% endif %}"
+                           href="{{ link.url }}"
+                           {% if link.selected %}aria-current="true"{% endif %}>{{ link.label }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="teacher-toolbar">
+        <nav class="date-nav" aria-label="Навигация по неделям">
+            <a class="date-nav-link" href="{{ prev_url }}">← Назад</a>
+            <span class="date-nav-label">{{ week_label }}</span>
+            <a class="date-nav-link" href="{{ today_url }}">Сегодня</a>
+            <a class="date-nav-link" href="{{ next_url }}">Вперёд →</a>
+        </nav>
+    </div>
+
+    <section class="users-card load-card" data-filter>
+        <p class="users-hint">
+            Часы — академические: одна пара = {{ hours_per_pair }} ч. Считаются настоящие
+            занятия: отменённые не в счёт, часы замены идут тому, кто заменил,
+            дни практики и других периодов «скрывает занятия» не считаются.
+            Общая лекция (один преподаватель, одно время у нескольких групп) — одна пара.
+            {% if semester %}Семестр: {{ semester.semester_number }}-й, {{ semester.start_date|date:"d.m.Y" }} — {{ semester.end_date|date:"d.m.Y" }}, весь по плану.{% else %}Семестров пока нет, колонка «Семестр» пуста.{% endif %}
+        </p>
+
+        <p class="users-hint load-rule">
+            {% if rule.is_empty %}
+                Предел нагрузки не задан{% if is_admin %}: его можно ввести в
+                <a href="{% url 'constructor_rules' %}">Конструкторе → Правила</a>{% endif %}.
+            {% else %}
+                Предупреждаем, если больше
+                {% if rule.max_week_hours %}{{ rule.max_week_hours }} ч в неделю{% endif %}{% if rule.max_week_hours and rule.max_day_pairs %} или {% endif %}{% if rule.max_day_pairs %}{{ rule.max_day_pairs }} пар в день{% endif %}.
+                {% if is_admin %}<a href="{% url 'constructor_rules' %}">Изменить</a>{% endif %}
+            {% endif %}
+        </p>
+
+        {% if is_admin %}
+            <div class="load-search">
+                <label for="load-search">Найти преподавателя</label>
+                <input id="load-search" type="search" class="teacher-search"
+                       placeholder="Найти по ФИО…" autocomplete="off"
+                       data-filter-input>
+            </div>
+        {% endif %}
+
+        <div class="workshop-table-wrap">
+            <table class="users-table load-table">
+                <thead>
+                    <tr>
+                        <th scope="col" rowspan="2">Преподаватель</th>
+                        <th scope="colgroup" colspan="3" class="load-group">Неделя</th>
+                        <th scope="colgroup" colspan="3" class="load-group">Семестр</th>
+                        <th scope="col" rowspan="2">Предупреждения</th>
+                    </tr>
+                    <tr>
+                        <th scope="col">Часов</th>
+                        <th scope="col">По замене</th>
+                        <th scope="col">Заменили</th>
+                        <th scope="col">Часов</th>
+                        <th scope="col">По замене</th>
+                        <th scope="col">Заменили</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr class="load-row{% if row.idle %} is-idle{% endif %}{% if row.warnings %} has-warning{% endif %}"
+                            data-filter-item data-filter-text="{{ row.teacher.teacher_name }}">
+                            <th scope="row">
+                                <a href="{% url 'teachers' %}?teacher={{ row.teacher.pk }}{% if request.GET.date %}&amp;date={{ request.GET.date }}{% endif %}">{{ row.teacher.teacher_name|person }}</a>
+                            </th>
+                            <td class="load-num">{{ row.week.hours }} <span class="hours-sub">({{ row.week.pairs }} пар)</span></td>
+                            <td class="load-num">{% if row.week.taken %}+{{ row.week.taken_hours }}{% else %}—{% endif %}</td>
+                            <td class="load-num">{% if row.week.lost %}−{{ row.week.lost_hours }}{% else %}—{% endif %}</td>
+                            <td class="load-num">{{ row.semester.hours }} <span class="hours-sub">({{ row.semester.pairs }} пар)</span></td>
+                            <td class="load-num">{% if row.semester.taken %}+{{ row.semester.taken_hours }}{% else %}—{% endif %}</td>
+                            <td class="load-num">{% if row.semester.lost %}−{{ row.semester.lost_hours }}{% else %}—{% endif %}</td>
+                            <td class="load-warn">
+                                {% for text in row.warnings %}
+                                    <span class="load-warning">{{ text }}</span>
+                                {% empty %}—{% endfor %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="8" class="users-hint">Преподавателей нет.</td></tr>
+                    {% endfor %}
+                    <tr class="load-empty" data-filter-empty hidden>
+                        <td colspan="8" class="users-hint">Никого не найдено.</td>
+                    </tr>
+                </tbody>
+                {% if rows|length > 1 %}
+                    <tfoot>
+                        <tr>
+                            <th scope="row">Всего</th>
+                            <td class="load-num">{{ totals.week_hours }} <span class="hours-sub">({{ totals.week_pairs }} пар)</span></td>
+                            <td></td>
+                            <td></td>
+                            <td class="load-num">{{ totals.semester_hours }} <span class="hours-sub">({{ totals.semester_pairs }} пар)</span></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

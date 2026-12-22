@@ -1,0 +1,95 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="practice-form-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Практика</p>
+            <h1>{% if practice %}ПРАВКА ПРАКТИКИ{% else %}НОВАЯ ПРАКТИКА{% endif %}</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link"
+               href="{% if practice %}{% url 'practice_detail' practice_id=practice.pk %}{% else %}{% url 'practice_home' %}{% endif %}">← Назад</a>
+        </div>
+    </header>
+
+    {% if errors %}
+        <div class="edit-errors" role="alert">
+            <strong>Практика не сохранена:</strong>
+            <ul>
+                {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <section class="users-card">
+        <form method="post" class="exam-form practice-form">
+            {% csrf_token %}
+
+            <div class="grade-field">
+                <label for="practice-group">Группа</label>
+                {% if practice %}
+                    <p id="practice-group">{{ practice.group.group_name }}</p>
+                {% else %}
+                    <select id="practice-group" name="group" required>
+                        <option value="">— выбери —</option>
+                        {% for group in groups %}
+                            <option value="{{ group.pk }}"{% if form.group|stringformat:"s" == group.pk|stringformat:"s" %} selected{% endif %}>{{ group.group_name }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+            </div>
+
+            <div class="grade-field">
+                <label for="practice-name">Название</label>
+                <input type="text" id="practice-name" name="name" value="{{ form.name }}"
+                       maxlength="{{ name_max }}" placeholder="Производственная практика ПМ.04" required>
+            </div>
+
+            <div class="grade-field">
+                <label for="practice-start">Начало</label>
+                <input type="date" id="practice-start" name="start_date" value="{{ form.start_date }}" required>
+            </div>
+
+            <div class="grade-field">
+                <label for="practice-end">Конец</label>
+                <input type="date" id="practice-end" name="end_date" value="{{ form.end_date }}" required>
+            </div>
+
+            <div class="grade-field">
+                <label for="practice-supervisor">Руководитель от колледжа</label>
+                <select id="practice-supervisor" name="supervisor">
+                    <option value="">— не назначен —</option>
+                    {% for teacher in teachers %}
+                        <option value="{{ teacher.pk }}"{% if form.supervisor|stringformat:"s" == teacher.pk|stringformat:"s" %} selected{% endif %}>{{ teacher.teacher_name }}</option>
+                    {% endfor %}
+                </select>
+                <p class="users-hint">Общий для группы; у отдельного студента можно назначить своего.</p>
+            </div>
+
+            <div class="grade-field">
+                <label for="practice-note">Примечание</label>
+                <input type="text" id="practice-note" name="note" value="{{ form.note }}" maxlength="{{ note_max }}">
+            </div>
+
+            <div class="hours-actions">
+                <button type="submit" class="date-nav-link edit-link">Сохранить</button>
+            </div>
+        </form>
+    </section>
+
+    {% if practice %}
+        <section class="users-card">
+            <h2>Удалить практику</h2>
+            <p class="users-hint">Вместе с практикой удалятся предприятия и руководители всех студентов. Календарный период практики остаётся.</p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete">
+                <button type="submit" class="date-nav-link danger-link"
+                        onclick="return confirm('Удалить практику «{{ practice.name|escapejs }}»?');">Удалить</button>
+            </form>
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

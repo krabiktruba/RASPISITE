@@ -1,0 +1,18 @@
+{% load people %}{# Строка студента полной таблицы журнала. Нужны: row, link_date, link_groups #}
+    <tr class="journal-stripe-{{ row.stripe }}" data-journal-row>
+        <th scope="row" class="diary-student" title="{{ row.name }}">
+            {% if row.group_id in link_groups %}<a href="{% url 'student_card' user_id=row.user.pk %}">{{ row.name|person }}</a>{% else %}{{ row.name|person }}{% endif %}
+        </th>
+        <th scope="row" class="journal-group">{% include "group_link.html" with group_id=row.group_id name=row.group date_iso=link_date %}</th>
+        <td class="diary-cell journal-stat">{{ row.scores }}</td>
+        <td class="diary-cell journal-stat">{{ row.average }}</td>
+        {% for cell in row.cells %}
+            <td class="diary-cell{% if cell.none %} is-none{% endif %}{% if cell.first_of_day %} is-first{% endif %}">
+                {% if cell.kind == "absent" %}<span class="journal-flag is-absent">{{ cell.text }}</span>
+                {% elif cell.kind == "ill" %}<span class="journal-flag is-ill">{{ cell.text }}</span>
+                {% elif cell.kind == "pass" %}<span class="journal-flag is-pass" title="Зачтено">{{ cell.text }}</span>
+                {% elif cell.kind == "fail" %}<span class="journal-flag is-fail" title="Не зачтено">{{ cell.text }}</span>
+                {% else %}{% if cell.type_style %}<span class="mark-type-dot" style="{{ cell.type_style }}" title="{{ cell.type_hint }}"></span>{% endif %}{{ cell.text }}{% endif %}
+            </td>
+        {% endfor %}
+    </tr>

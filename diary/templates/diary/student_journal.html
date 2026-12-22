@@ -1,0 +1,88 @@
+{% extends "main.html" %}
+{% load people %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{% if mine %}Мои предметы{% else %}Журнал студента{% endif %}</p>
+            <h1>{% if mine %}ЖУРНАЛ{% else %}{{ student_name }}{% endif %}</h1>
+        </div>
+
+        <div class="page-head-actions">
+            {% if not mine and not scope_own %}
+                <a class="date-nav-link" href="{% url 'student_card' user_id=student.pk %}">Профиль</a>
+            {% endif %}
+            {% if group_id and semester and not scope_own %}
+                <a class="date-nav-link" href="{% if mine %}{% url 'my_all' %}{% else %}{% url 'student_all' user_id=student.pk %}{% endif %}">Общий журнал</a>
+            {% endif %}
+            {% if mine %}
+                <a class="date-nav-link" href="{% url 'diary_home' %}">Дневник</a>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if not group_id %}
+
+        <section class="users-card person-card">
+            <p class="users-hint">{% if mine %}Вы пока не состоите в группе, поэтому журнала нет. Обратитесь к администратору.{% else %}Студент пока не состоит в группе.{% endif %}</p>
+        </section>
+
+    {% elif not semester %}
+
+        <section class="users-card person-card">
+            <p class="users-hint">Семестры не заданы: журнал появится, когда администратор укажет даты семестра.</p>
+        </section>
+
+    {% else %}
+
+        <p class="sj-semester">
+            {{ semester_label }}{% if group %} · группа {{ group.group_name }}{% endif %}{% if scope_own %} · только ваши предметы{% endif %}
+        </p>
+
+        {% if cards %}
+            <div class="sj-cards">
+                {% for card in cards %}
+                    <a class="sj-card" href="{{ card.url }}">
+                        <span class="sj-card-name">{{ card.name }}</span>
+                        <span class="sj-card-teacher">{{ card.teacher|person }}{% for id, name in card.substitutes %}{% if forloop.first %} · замены: {% else %}, {% endif %}{{ name|person }}{% endfor %}</span>
+
+                        {% if card.credit %}
+                            <span class="sj-card-main">
+                                <span class="sj-credit{% if card.result.credit %} is-{{ card.result.credit }}{% endif %}">{% if card.result.credit %}{{ card.result.credit_word|capfirst }}{% else %}Зачёта пока нет{% endif %}</span>
+                                <span class="sj-card-note">Зачётный предмет</span>
+                            </span>
+                        {% else %}
+                            <span class="sj-card-main">
+                                <span class="sj-figure">
+                                    <span class="sj-figure-value">{% if card.result.average is not None %}{{ card.result.average }}{% else %}—{% endif %}</span>
+                                    <span class="sj-figure-label">средний балл</span>
+                                </span>
+                                <span class="sj-figure"{% if card.result.missing %} title="Нет оценок по типам: {{ card.result.missing|join:', ' }}"{% endif %}>
+                                    <span class="sj-figure-value">{% if card.result.final is not None %}{{ card.result.final }}{% if card.result.missing %}<span class="student-incomplete" aria-hidden="true">*</span>{% endif %}{% else %}—{% endif %}</span>
+                                    <span class="sj-figure-label">итог по формуле</span>
+                                </span>
+                            </span>
+                        {% endif %}
+
+                        <span class="sj-card-foot">
+                            Прошло {{ card.result.passed }} из {{ card.result.held }}
+                            {% if not card.credit %}· оценок {{ card.result.scores }}{% endif %}
+                            {% if card.result.absent or card.result.ill %}· Н {{ card.result.absent }} / Б {{ card.result.ill }}{% endif %}
+                        </span>
+                    </a>
+                {% endfor %}
+            </div>
+
+            <p class="users-hint student-hint">Итог по формуле считается по весам типов оценок; «*» — по какому-то типу оценок пока нет, расчёт неполный.</p>
+        {% else %}
+            <section class="users-card person-card">
+                <p class="users-hint">В этом семестре предметов в расписании нет.</p>
+            </section>
+        {% endif %}
+
+    {% endif %}
+
+</div>
+{% endblock %}

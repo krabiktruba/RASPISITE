@@ -1,0 +1,161 @@
+{% extends "main.html" %}
+{% load people scale %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{% if mine %}Журнал{% else %}Журнал: {{ student_name }}{% endif %}</p>
+            <h1>ОБЩИЙ ЖУРНАЛ</h1>
+        </div>
+
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{{ journal_url }}">← Все предметы</a>
+        </div>
+    </header>
+
+    {% if not group_id %}
+
+        <section class="users-card person-card">
+            <p class="users-hint">{% if mine %}Вы пока не состоите в группе, поэтому текущего журнала нет.{% else %}Студент пока не состоит в группе.{% endif %}</p>
+        </section>
+
+    {% elif not semester %}
+
+        <section class="users-card person-card">
+            <p class="users-hint">Семестры не заданы: таблица появится, когда администратор укажет даты семестра.</p>
+        </section>
+
+    {% else %}
+
+        <p class="sj-semester">{{ semester_label }}{% if group %} · группа {{ group.group_name }}{% endif %}</p>
+
+        {% if rows %}
+            <nav class="sj-months" aria-label="Месяцы">
+                {% if previous_url %}
+                    <a class="date-nav-link" href="{{ previous_url }}" title="{{ previous_label }}">←</a>
+                {% else %}
+                    <span class="date-nav-link is-disabled" aria-hidden="true">←</span>
+                {% endif %}
+                <span class="date-nav-label">{{ chosen_label }}</span>
+                {% if following_url %}
+                    <a class="date-nav-link" href="{{ following_url }}" title="{{ following_label }}">→</a>
+                {% else %}
+                    <span class="date-nav-link is-disabled" aria-hidden="true">→</span>
+                {% endif %}
+
+                <span class="sj-months-list">
+                    {% for month in months %}
+                        <a class="sj-month{% if month.key == chosen %} is-current{% endif %}" href="{{ month.url }}">{{ month.label }}</a>
+                    {% endfor %}
+                    <a class="sj-month{% if chosen == all_months %} is-current{% endif %}" href="{{ all_url }}">Весь семестр</a>
+                </span>
+            </nav>
+
+            <div class="sj-scroll">
+                <table class="sj-table sj-all">
+                    <thead>
+                        {% if spans %}
+                            <tr class="sj-months-row">
+                                <th scope="col" class="sj-subject"></th>
+                                {% for span in spans %}
+                                    <th colspan="{{ span.count }}" scope="colgroup">{{ span.label }}</th>
+                                {% endfor %}
+                                <th colspan="2" scope="colgroup"></th>
+                            </tr>
+                        {% endif %}
+                        <tr>
+                            <th scope="col" class="sj-subject">Предмет</th>
+                            {% for column in columns %}
+                                <th scope="col" class="sj-date{% if column.is_future %} is-future{% endif %}{% if column.is_today %} is-today{% endif %}">
+                                    <span class="sj-date-day">{{ column.date_label }}</span>
+                                    <span class="sj-date-week">{{ column.weekday }}</span>
+                                </th>
+                            {% endfor %}
+                            <th scope="col" class="sj-total">Средний</th>
+                            <th scope="col" class="sj-total">Итог</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>
+                                <th scope="row" class="sj-subject"><a href="{{ row.url }}">{{ row.name }}</a></th>
+                                {% for cell in row.cells %}
+                                    <td class="sj-cell{% if cell.kind %} mark-{{ cell.kind }}{% endif %}{% if not cell.has_lesson %} is-none{% endif %}{% if cell.mark.style %} is-typed{% endif %}"{% if cell.mark.style %} style="{{ cell.mark.style }}"{% endif %}{% if cell.mark.title %} title="{{ cell.mark.title }}"{% endif %}>{{ cell.text }}</td>
+                                {% endfor %}
+                                {% if row.credit %}
+                                    <td class="sj-total" colspan="2">{% if row.result.credit %}{{ row.result.credit_word|capfirst }}{% else %}<span class="users-hint">—</span>{% endif %}</td>
+                                {% else %}
+                                    <td class="sj-total">{% if row.result.average is not None %}{{ row.result.average }}{% else %}<span class="users-hint">—</span>{% endif %}</td>
+                                    <td class="sj-total"{% if row.result.missing %} title="Нет оценок по типам: {{ row.result.missing|join:', ' }}"{% endif %}>{% if row.result.final is not None %}{{ row.result.final }}{% if row.result.missing %}<span class="student-incomplete" aria-hidden="true">*</span>{% endif %}{% else %}<span class="users-hint">—</span>{% endif %}</td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="users-hint student-hint">Левая полоска ячейки — тип оценки. Пустая серая ячейка — в этот день у предмета занятия нет; бледные колонки — занятия впереди. «Итог» — по формуле, «*» — по какому-то типу оценок ещё нет.</p>
+        {% else %}
+            <section class="users-card person-card">
+                <p class="users-hint">В этом семестре предметов в расписании нет.</p>
+            </section>
+        {% endif %}
+
+    {% endif %}
+
+    <h2 class="sj-history-title">Итоги по семестрам</h2>
+
+    {% if history.courses %}
+        {% for course in history.courses %}
+            <section class="users-card person-card sj-course">
+                <h3>{{ course.number }} курс</h3>
+
+                <div class="sj-history">
+                    {% for item in course.semesters %}
+                        <div class="sj-history-semester">
+                            <h4>{{ item.semester.semester_number }} семестр</h4>
+                            <ul class="sj-history-list">
+                                {% for subject in item.subjects %}
+                                    <li>
+                                        <span>{{ subject.name }}</span>
+                                        <strong>{% if subject.credit %}{% if subject.credit_state %}{{ subject.credit_word|capfirst }}{% else %}—{% endif %}{% elif subject.final is not None %}{{ subject.final }}{% else %}—{% endif %}</strong>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                            <p class="sj-history-avg">Средний за семестр: <strong>{% if item.average is not None %}{{ item.average }}{% else %}—{% endif %}</strong></p>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <p class="sj-history-avg">Средний за {{ course.number }} курс: <strong>{% if course.average is not None %}{{ course.average }}{% else %}—{% endif %}</strong></p>
+            </section>
+        {% endfor %}
+
+        <p class="sj-history-total">Средний за всё время: <strong>{% if history.average is not None %}{{ history.average }}{% else %}—{% endif %}</strong></p>
+        <p class="users-hint student-hint">Итоговая по предмету считается по формуле из весов типов оценок; средний за семестр — среднее итоговых процентных предметов, за курс — среднее средних его семестров, за всё время — среднее средних всех семестров. Зачётные предметы в средние не входят.</p>
+    {% else %}
+        <section class="users-card person-card">
+            <p class="users-hint">Оценок пока нет, поэтому и итогов нет.</p>
+        </section>
+    {% endif %}
+
+    {% if practice %}
+        <h2 class="sj-history-title">Практика</h2>
+        <section class="users-card person-card sj-practice">
+            <ul class="sj-history-list">
+                {% for item in practice %}
+                    <li>
+                        <span>{% if item.linked %}<a href="{{ item.url }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}
+                            <span class="users-hint">· {{ item.company }} · {{ item.start|date:"d.m.Y" }} — {{ item.end|date:"d.m.Y" }}</span></span>
+                        <strong>{% if item.score is not None %}{{ item.score }} из 100 · оценка {{ item.score|five_point }}{% else %}<span class="users-hint">{{ item.label }}</span>{% endif %}</strong>
+                    </li>
+                {% endfor %}
+            </ul>
+            <p class="users-hint student-hint">Оценка практики ставится по шкале 0–100 и переводится в пятибалльную (90–100 — 5, 70–89 — 4, 50–69 — 3, ниже — 2). В средние по предметам она не входит.</p>
+        </section>
+    {% endif %}
+
+</div>
+{% endblock %}

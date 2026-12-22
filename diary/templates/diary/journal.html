@@ -2,7 +2,7 @@
 {% load static %}
 {% load people %}
 
-{% block scripts %}{{ block.super }}<script src="{% static 'diary/journal.js' %}" defer></script>{% endblock %}
+{% block scripts %}{{ block.super }}<script src="{% static 'diary/journal.js' %}" defer></script><script src="{% static 'diary/journal_tools.js' %}" defer></script>{% if collapsed %}<script src="{% static 'diary/journal_rows.js' %}" defer></script>{% endif %}{% endblock %}
 
 {% block content %}
 <div class="daily-page">
@@ -15,7 +15,13 @@
 
         <div class="page-head-actions">
             <a class="date-nav-link" href="{% url 'diary_home' %}">Дневник</a>
-            <a class="date-nav-link" href="{% url 'diary_journal_general' %}">Общий журнал</a>
+
+            {% if export_url %}
+                <a class="date-nav-link journal-export" href="{{ export_url }}" title="Скачать журнал в CSV: те же группы, период и режим, что на экране">экспорт по текущим настройкам</a>
+                <a class="date-nav-link journal-export-xlsx" href="{{ export_xlsx_url }}" title="Скачать журнал в Excel (.xlsx): те же группы, период и режим, что на экране; оценки — числами">в XLSX</a>
+                <a class="date-nav-link journal-export-pdf" href="{{ export_pdf_url }}" title="Скачать журнал в PDF для печати: те же группы, период и режим, что на экране; широкая таблица делится на листы">в PDF</a>
+            {% endif %}
+            {% include "diary/journal_toggle.html" %}
 
             {% if week_mode %}
                 <nav class="date-nav" aria-label="Недели">
@@ -34,6 +40,10 @@
 
     {% include "diary/journal_filters.html" %}
 
+    {% if defaulted %}
+        <p class="users-hint journal-default-hint">Показаны ваши группы. Другие выбираются в списке «Группы».</p>
+    {% endif %}
+
     {% for note in notes %}
         <p class="message warning">{{ note }}</p>
     {% endfor %}
@@ -43,22 +53,124 @@
             <p class="users-hint">У вас пока нет групп для журнала.</p>
         {% elif not chosen %}
             <p class="users-hint">Выберите одну или несколько групп и нажмите «Показать».</p>
+        {% elif averages_mode and not students_count %}
+            <p class="users-hint">В выбранных группах пока нет студентов.</p>
+        {% elif averages_mode %}
+            <div class="journal-summary">
+                <span>Студентов: <b>{{ students_count }}</b></span>
+                <span>Оценок: <b>{{ scores_count }}</b></span>
+                <span>Средний балл: <b>{{ average }}</b></span>
+                <span class="journal-legend">Только средние: баллы без Н и Б</span>
+            </div>
+
+            {% if avg.rows_hidden %}
+                <p class="message warning">Студентов слишком много, чтобы показать их строками: показаны итоги по группам. Выберите меньше групп.</p>
+            {% endif %}
+
+            <div class="journal-tools">
+                <input type="search" class="journal-search" data-journal-search placeholder="Найти студента или группу" aria-label="Найти студента или группу" autocomplete="off">
+                <span class="journal-found" data-journal-found aria-live="polite"></span>
+                <span class="journal-tools-hint">Поиск и сортировка — по загруженным строкам. Сортировка: нажмите на заголовок столбца.</span>
+            </div>
+
+            <div class="diary-scroll journal-scroll" data-scroll-x>
+                <table class="diary-grid journal-grid journal-avg-grid" style="width: {{ table_width }}px">
+                    <colgroup>
+                        <col class="diary-col-student">
+                        <col class="journal-col-group">
+                        {% for name in avg.subjects %}<col class="diary-col-mark">{% endfor %}
+                        <col class="journal-col-stat">
+                    </colgroup>
+                    <thead>
+                        <tr class="diary-row-lesson">
+                            <th class="diary-student journal-sortable" data-sort="text" data-sort-col="0" tabindex="0">{% if avg.rows_hidden %}Группа{% else %}Студент{% endif %}</th>
+                            <th class="journal-group journal-sortable" data-sort="text" data-sort-col="1" tabindex="0">{% if avg.rows_hidden %}Студентов{% else %}Группа{% endif %}</th>
+                            {% for name in avg.subjects %}
+                                <th class="diary-lesson-head journal-sortable" title="{{ name }}" data-sort="num" data-sort-col="{{ forloop.counter0|add:2 }}" tabindex="0">
+                                    <span class="diary-lesson-text">{{ name }}</span>
+                                </th>
+                            {% endfor %}
+                            <th class="journal-stat journal-sortable" title="Средний балл по всем предметам" data-sort="num" data-sort-col="{{ avg.subjects|length|add:2 }}" tabindex="0">Общий</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in avg.rows %}
+                            {% if row.divider %}
+                                <tr class="journal-divider">
+                                    <th scope="rowgroup" colspan="2" class="journal-divider-title">
+                                        {% include "group_link.html" with group_id=row.group_id name=row.group date_iso=link_date %}
+                                        <span>{{ row.divider.students }} студ.</span>
+                                    </th>
+                                    {% for cell in row.divider.cells %}<td class="diary-cell">{{ cell.text }}</td>{% endfor %}
+                                    <td class="diary-cell journal-stat">{{ row.divider.overall }}</td>
+                                </tr>
+                            {% endif %}
+                            <tr class="journal-stripe-{{ row.stripe }}" data-journal-row>
+                                <th scope="row" class="diary-student" title="{{ row.name }}">
+                                    {% if row.group_id in link_groups %}<a href="{% url 'student_card' user_id=row.user.pk %}">{{ row.name|person }}</a>{% else %}{{ row.name|person }}{% endif %}
+                                </th>
+                                <th scope="row" class="journal-group">{% include "group_link.html" with group_id=row.group_id name=row.group date_iso=link_date %}</th>
+                                {% for cell in row.cells %}
+                                    <td class="diary-cell{% if cell.none %} is-empty{% endif %}" title="{% if cell.count %}Оценок: {{ cell.count }}{% endif %}">{{ cell.text }}</td>
+                                {% endfor %}
+                                <td class="diary-cell journal-stat">{{ row.overall }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        {# Итоги групп: у каждой группы они стоят в разделителе над её студентами; здесь — когда группа одна или строк студентов нет #}
+                        {% if avg.rows_hidden or avg.groups|length == 1 %}
+                            {% for item in avg.groups %}
+                                <tr class="journal-avg-total">
+                                    <th scope="row" class="diary-student">{% include "group_link.html" with group_id=item.group.pk name=item.group.group_name date_iso=link_date %}</th>
+                                    <th scope="row" class="journal-group">{{ item.students }}</th>
+                                    {% for cell in item.cells %}<td class="diary-cell">{{ cell.text }}</td>{% endfor %}
+                                    <td class="diary-cell journal-stat">{{ item.overall }}</td>
+                                </tr>
+                            {% endfor %}
+                        {% endif %}
+                        {% if avg.groups|length > 1 %}
+                            <tr class="journal-avg-total">
+                                <th scope="row" class="diary-student">Все выбранные</th>
+                                <th scope="row" class="journal-group">{{ avg.total.students }}</th>
+                                {% for cell in avg.total.cells %}<td class="diary-cell">{{ cell.text }}</td>{% endfor %}
+                                <td class="diary-cell journal-stat">{{ avg.total.overall }}</td>
+                            </tr>
+                        {% endif %}
+                    </tfoot>
+                </table>
+            </div>
         {% elif not has_columns %}
             <p class="users-hint">За выбранный период занятий нет.</p>
-        {% elif not rows %}
+        {% elif not rows and not collapsed %}
             <p class="users-hint">В выбранных группах пока нет студентов.</p>
         {% else %}
             <div class="journal-summary">
                 <span>Студентов: <b>{{ students_count }}</b></span>
                 <span>Занятий: <b>{{ columns|length }}</b></span>
-                <span>Оценок: <b>{{ scores_count }}</b></span>
-                <span>Средний балл: <b>{{ average }}</b></span>
+                {% if collapsed %}
+                    <span class="journal-totals" data-journal-totals hidden>Оценок: <b data-total="scores">0</b> · Средний балл: <b data-total="average">—</b> <i>(по развёрнутым группам)</i></span>
+                    {% if chosen|length > 1 %}<button type="button" class="journal-all-button" data-journal-expand-all>Развернуть все</button>{% endif %}
+                {% else %}
+                    <span>Оценок: <b>{{ scores_count }}</b></span>
+                    <span>Средний балл: <b>{{ average }}</b></span>
+                {% endif %}
                 <span class="journal-legend"><span class="journal-flag is-absent">Н</span> не был
                     <span class="journal-flag is-ill">Б</span> болеет</span>
             </div>
 
-            <div class="diary-scroll" data-scroll-x>
-                <table class="diary-grid journal-grid" style="width: {{ table_width }}px">
+            {% if collapsed %}
+                <p class="users-hint journal-folded-hint">Студентов много, поэтому группы свёрнуты. «Развернуть» показывает по {{ rows_chunk }} студентов, остальные подгружаются при прокрутке.</p>
+            {% endif %}
+
+            <div class="journal-tools">
+                <input type="search" class="journal-search" data-journal-search placeholder="Найти студента или группу" aria-label="Найти студента или группу" autocomplete="off">
+                <span class="journal-found" data-journal-found aria-live="polite"></span>
+                <span class="journal-tools-hint">Поиск и сортировка — по загруженным строкам. Сортировка: нажмите на заголовок столбца.</span>
+            </div>
+
+            <div class="diary-scroll journal-scroll" data-scroll-x>
+                <table class="diary-grid journal-grid" style="width: {{ table_width }}px"{% if collapsed %} data-journal-rows="{{ rows_url }}" data-journal-query="{{ rows_query }}"{% endif %}>
                     <colgroup>
                         <col class="diary-col-student">
                         <col class="journal-col-group">
@@ -67,10 +179,10 @@
                     </colgroup>
                     <thead>
                         <tr class="diary-row-day">
-                            <th rowspan="2" class="diary-student">Студент</th>
-                            <th rowspan="2" class="journal-group">Группа</th>
-                            <th rowspan="2" class="journal-stat" title="Число оценок за период">Оценок</th>
-                            <th rowspan="2" class="journal-stat" title="Средний балл за период (без Н и Б)">Средний</th>
+                            <th rowspan="2" class="diary-student journal-sortable" data-sort="text" data-sort-col="0" tabindex="0">Студент</th>
+                            <th rowspan="2" class="journal-group journal-sortable" data-sort="text" data-sort-col="1" tabindex="0">Группа</th>
+                            <th rowspan="2" class="journal-stat journal-sortable" data-sort="num" data-sort-col="2" tabindex="0" title="Число оценок за период">Оценок</th>
+                            <th rowspan="2" class="journal-stat journal-sortable" data-sort="num" data-sort-col="3" tabindex="0" title="Средний балл за период (без Н и Б)">Средний</th>
                             {% for head in day_heads %}
                                 <th colspan="{{ head.count }}" class="diary-day{% if head.is_today %} is-today{% endif %}">
                                     {{ head.name }} {{ head.label }}
@@ -84,29 +196,39 @@
 {{ column.description }}{% endif %}">
                                     <a href="{% url 'diary_group' group_id=column.link_group %}?date={{ column.day_iso }}">
                                         <span class="diary-lesson-no">{{ column.number }} пара</span>
+                                    </a>
+                                    <a class="journal-subject-link" href="{{ column.subject_url }}" title="Журнал по предмету «{{ column.subject }}»">
                                         <span class="diary-lesson-text">{{ column.subject }}</span>
                                     </a>
+                                    <button type="button" class="journal-sort" data-sort="num" data-sort-col="{{ forloop.counter0|add:4 }}" aria-label="Сортировать по этому занятию" title="Сортировать студентов по этому занятию">↕</button>
                                 </th>
                             {% endfor %}
                         </tr>
                     </thead>
                     <tbody>
+                        {% if collapsed %}
+                            {% for item in group_stats %}
+                                <tr class="journal-divider is-folded" data-journal-group="{{ item.group.pk }}" data-total="{{ item.students }}">
+                                    <th scope="rowgroup" colspan="2" class="journal-divider-title">
+                                        <button type="button" class="journal-expand" data-journal-expand aria-expanded="false">Развернуть</button>
+                                        {% include "group_link.html" with group_id=item.group.pk name=item.group.group_name date_iso=link_date %}
+                                        <span>{{ item.students }} студ.</span>
+                                    </th>
+                                    <td colspan="{{ divider_span }}" class="journal-divider-meta">занятий: {{ item.lessons }} · оценок: <b data-stat="scores">—</b> · средний: <b data-stat="average">—</b></td>
+                                </tr>
+                            {% endfor %}
+                        {% endif %}
                         {% for row in rows %}
-                            <tr class="journal-stripe-{{ row.stripe }}">
-                                <th scope="row" class="diary-student" title="{{ row.name }}">
-                                    <a href="{% url 'student_card' user_id=row.user.pk %}">{{ row.name|person }}</a>
-                                </th>
-                                <th scope="row" class="journal-group">{{ row.group }}</th>
-                                <td class="diary-cell journal-stat">{{ row.scores }}</td>
-                                <td class="diary-cell journal-stat">{{ row.average }}</td>
-                                {% for cell in row.cells %}
-                                    <td class="diary-cell{% if cell.none %} is-none{% endif %}{% if cell.first_of_day %} is-first{% endif %}">
-                                        {% if cell.kind == "absent" %}<span class="journal-flag is-absent">{{ cell.text }}</span>
-                                        {% elif cell.kind == "ill" %}<span class="journal-flag is-ill">{{ cell.text }}</span>
-                                        {% else %}{{ cell.text }}{% endif %}
-                                    </td>
-                                {% endfor %}
-                            </tr>
+                            {% if row.divider %}
+                                <tr class="journal-divider">
+                                    <th scope="rowgroup" colspan="2" class="journal-divider-title">
+                                        {% include "group_link.html" with group_id=row.group_id name=row.group date_iso=link_date %}
+                                        <span>{{ row.divider.students }} студ.</span>
+                                    </th>
+                                    <td colspan="{{ divider_span }}" class="journal-divider-meta">занятий: {{ row.divider.lessons }} · оценок: {{ row.divider.scores }} · средний: {{ row.divider.average }}</td>
+                                </tr>
+                            {% endif %}
+                            {% include "diary/journal_row.html" %}
                         {% endfor %}
                     </tbody>
                 </table>

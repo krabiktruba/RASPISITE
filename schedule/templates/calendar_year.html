@@ -11,25 +11,25 @@
 
         <div class="page-head-actions">
             <a class="date-nav-link"
-               href="{% url 'calendar' %}?year={{ year }}&amp;month={{ month_view_month }}">
+               href="{% url 'calendar' %}?year={{ year }}&amp;month={{ month_view_month }}{{ group_query }}">
                 Месячный
             </a>
 
             <nav class="date-nav" aria-label="Годы">
                 {% if prev_year %}
-                    <a class="date-nav-link" href="?year={{ prev_year }}">
+                    <a class="date-nav-link" href="?year={{ prev_year }}{{ group_query }}">
                         ← {{ prev_year }}
                     </a>
                 {% endif %}
 
                 {% if not is_current_year %}
-                    <a class="date-nav-link" href="{% url 'calendar_year' %}">
+                    <a class="date-nav-link" href="{% url 'calendar_year' %}{% if group_query %}?{{ group_query|slice:'1:' }}{% endif %}">
                         Сегодня
                     </a>
                 {% endif %}
 
                 {% if next_year %}
-                    <a class="date-nav-link" href="?year={{ next_year }}">
+                    <a class="date-nav-link" href="?year={{ next_year }}{{ group_query }}">
                         {{ next_year }} →
                     </a>
                 {% endif %}
@@ -37,11 +37,14 @@
         </div>
     </header>
 
+    {% url 'calendar_year' as calendar_year_url %}
+    {% include "calendar_group.html" with action=calendar_year_url hidden=year_hidden %}
+
     <div class="year-grid">
         {% for month in months %}
             <section class="mini-month{% if month.is_current %} is-current{% endif %}">
                 <h2>
-                    <a href="{% url 'calendar' %}?year={{ year }}&amp;month={{ month.number }}">{{ month.name }}</a>
+                    <a href="{% url 'calendar' %}?year={{ year }}&amp;month={{ month.number }}{{ group_query }}">{{ month.name }}</a>
                 </h2>
 
                 <table class="mini-table">
@@ -58,9 +61,9 @@
                             <tr>
                                 {% for cell in week %}
                                     {% if cell %}
-                                        <td class="mini-cell{% if cell.is_sunday %} is-sunday{% endif %}{% if cell.is_holiday %} is-holiday{% endif %}{% if cell.is_today %} is-today{% endif %}">
+                                        <td class="mini-cell{% if cell.is_sunday %} is-sunday{% endif %}{% if cell.is_holiday %} is-holiday{% endif %}{% if cell.is_working %} is-working{% endif %}{% if cell.is_today %} is-today{% endif %}{% if cell.period_style %} has-period{% endif %}"{% if cell.period_style %} style="{{ cell.period_style }}"{% endif %}>
                                             <a href="{{ cell.url }}"
-                                               {% if cell.is_holiday %}title="{{ cell.holiday_name|default:'Праздничный день' }}"{% endif %}
+                                               {% if cell.period_tip %}title="{{ cell.period_tip }}"{% elif cell.is_holiday %}title="{{ cell.holiday_name|default:'Праздничный день' }}"{% elif cell.is_working %}title="Рабочая суббота"{% endif %}
                                                {% if cell.is_today %}aria-current="date"{% endif %}>{{ cell.number }}</a>
                                         </td>
                                     {% else %}
@@ -79,6 +82,9 @@
         <li><span class="legend-box is-today"></span> Сегодня</li>
         <li><span class="legend-box is-holiday"></span> Праздничный день</li>
         <li><span class="legend-box is-sunday"></span> Воскресенье</li>
+        {% for item in period_legend %}
+            <li><span class="legend-box is-period" style="{{ item.style }}"></span> {{ item.name }}</li>
+        {% endfor %}
     </ul>
 
 </div>

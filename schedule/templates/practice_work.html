@@ -1,0 +1,144 @@
+{% extends "main.html" %}
+{% load static scale %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'practice_work.js' %}" defer></script>{% endblock %}
+
+{% block content %}
+<div class="daily-page" id="practice-work-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{{ practice.group.group_name }} · {{ practice.name }}</p>
+            <h1>{{ student_name|upper }}</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'practice_detail' practice_id=practice.pk %}">← К практике</a>
+        </div>
+    </header>
+
+    <section class="users-card practice-summary">
+        <dl class="practice-facts">
+            {% for label, value in lines %}
+                {% if label != "Студент" and label != "Группа" and label != "Практика" %}
+                    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+                {% endif %}
+            {% endfor %}
+        </dl>
+    </section>
+
+    <section class="users-card practice-report-card" aria-labelledby="practice-report-title">
+        <h2 id="practice-report-title">Отчёт</h2>
+        <p class="practice-report-state">
+            <span class="practice-badge is-{{ report_state }}">{{ report_label }}</span>
+            {% if report.submitted_at %}<span class="users-hint">сдан {{ report.submitted_at|date:"d.m.Y H:i" }}</span>{% endif %}
+        </p>
+        <div class="hours-actions">
+            {% if can_write %}
+                <a class="date-nav-link edit-link" href="{{ report_url }}">{% if report_state == "none" %}Писать отчёт{% else %}Открыть редактор{% endif %}</a>
+            {% elif report_state != "none" %}
+                <a class="date-nav-link edit-link" href="{{ report_url }}">Читать отчёт</a>
+            {% endif %}
+            {% if report_state != "none" or rows %}
+                <a class="date-nav-link" href="{% url 'practice_report_docx' assignment_id=assignment.pk %}">Скачать Word{% if rows %} (отчёт и дневник){% endif %}</a>
+            {% endif %}
+        </div>
+
+        <div class="practice-grade">
+            <h3>Оценка</h3>
+            {% if report.score is not None %}
+                <p class="practice-score"><strong>{{ report.score }}</strong> из 100 · оценка <strong>{{ report.score|five_point }}</strong> ({{ report.score|five_word }})
+                    <span class="users-hint">· {{ report.graded_at|date:"d.m.Y" }}{% if report.graded_by %}, {{ report.graded_by.get_full_name|default:report.graded_by.get_username }}{% endif %}</span></p>
+                {% if report.grade_comment %}<p>{{ report.grade_comment }}</p>{% endif %}
+            {% else %}
+                <p class="users-hint">Оценки пока нет.</p>
+            {% endif %}
+            {% if can_grade %}
+                <form method="post" action="{% url 'practice_grade' assignment_id=assignment.pk %}" class="practice-grade-form">
+                    {% csrf_token %}
+                    <label>Баллы (0–100)
+                        <input type="number" name="score" min="0" max="100" step="1" value="{{ report.score|default_if_none:'' }}">
+                    </label>
+                    <label class="practice-grade-comment">Комментарий
+                        <input type="text" name="comment" maxlength="{{ note_max }}" value="{{ report.grade_comment }}">
+                    </label>
+                    <button type="submit" class="date-nav-link edit-link">Сохранить оценку</button>
+                </form>
+                <p class="users-hint">Пустые баллы снимают оценку. Оценить можно, когда отчёт написан.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="users-card" aria-labelledby="practice-diary-title">
+        <h2 id="practice-diary-title">Дневник практики</h2>
+        <p class="users-hint">Одна запись на день. Практика идёт с {{ start|date:"d.m.Y" }} по {{ end|date:"d.m.Y" }}.{% if rows %} <a href="{% url 'practice_diary_docx' assignment_id=assignment.pk %}">Дневник в Word</a>{% endif %}</p>
+
+        {% if errors %}
+            <div class="edit-errors" role="alert">
+                <ul>
+                    {% for text in errors %}<li>{{ text }}</li>{% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+
+        {% if can_write %}
+            <form method="post" id="practice-entry-form" class="practice-entry-form"
+                  action="{{ work_url }}{% if editing %}?edit={{ editing.pk }}{% endif %}"
+                  data-draft-key="{{ draft_key }}"
+                  data-draft-prefix="practice-diary:{{ assignment.pk }}:"
+                  data-saved="{% if saved %}1{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="entry" value="{{ form.id }}">
+                <h3>{% if editing %}Правка записи{% else %}Новая запись{% endif %}</h3>
+                <div class="practice-entry-top">
+                    <label class="practice-entry-title-field">Название
+                        <input type="text" name="title" value="{{ form.title }}" maxlength="{{ title_max }}" data-draft required>
+                        <span class="practice-counter" data-counter="title" data-max="{{ title_max }}"></span>
+                    </label>
+                    <label>Дата
+                        <input type="date" name="date" value="{{ form.date }}" min="{{ start|date:'Y-m-d' }}" max="{{ end|date:'Y-m-d' }}" data-draft required>
+                    </label>
+                </div>
+                <label>Описание
+                    <textarea name="body" rows="6" maxlength="{{ body_max }}" data-draft required>{{ form.body }}</textarea>
+                    <span class="practice-counter" data-counter="body" data-max="{{ body_max }}"></span>
+                </label>
+                <p class="practice-draft-note" id="practice-draft-note" hidden>
+                    Восстановлен черновик, сохранённый на этом устройстве.
+                    <button type="button" id="practice-draft-reset" class="link-button">Сбросить</button>
+                </p>
+                <div class="hours-actions">
+                    <button type="submit" name="action" value="save_entry" class="date-nav-link edit-link">Сохранить запись</button>
+                    {% if editing %}<a class="date-nav-link" href="{{ work_url }}">Отмена</a>{% endif %}
+                </div>
+            </form>
+        {% endif %}
+
+        {% if rows %}
+            <div class="practice-entries">
+                {% for row in rows %}
+                    <article class="practice-entry{% if editing and editing.pk == row.entry.pk %} is-editing{% endif %}">
+                        <header>
+                            <strong>{{ row.entry.entry_date|date:"d.m.Y" }}</strong>
+                            <span class="users-hint">{{ row.weekday }}</span>
+                            <span class="practice-entry-title">{{ row.entry.title }}</span>
+                        </header>
+                        <p class="practice-entry-body">{{ row.entry.body|linebreaksbr }}</p>
+                        {% if can_write %}
+                            <div class="practice-entry-actions">
+                                <a href="{{ work_url }}?edit={{ row.entry.pk }}#practice-entry-form">Править</a>
+                                <form method="post" action="{{ work_url }}" data-confirm="Удалить запись за {{ row.entry.entry_date|date:'d.m.Y' }}?">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="entry" value="{{ row.entry.pk }}">
+                                    <button type="submit" name="action" value="delete_entry" class="link-button danger-link">Удалить</button>
+                                </form>
+                            </div>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="users-hint">Записей пока нет.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

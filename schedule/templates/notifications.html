@@ -1,0 +1,116 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Изменения расписания, оценки и другое важное. Хранятся, пока вы сами не удалите</p>
+            <h1>УВЕДОМЛЕНИЯ</h1>
+        </div>
+    </header>
+
+    <section class="users-card users-table-card notes-card">
+
+        <form class="user-filters" method="get" action="{% url 'notifications' %}">
+            <div class="user-filter-grid">
+                <div class="user-filter">
+                    <label for="note-kind">Раздел</label>
+                    <select id="note-kind" name="kind">
+                        <option value="">Все</option>
+                        {% for value, label in kind_choices %}
+                            <option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <label for="note-unread">Показывать</label>
+                    <select id="note-unread" name="unread">
+                        <option value="">Все</option>
+                        <option value="1"{% if filters.unread %} selected{% endif %}>Только непрочитанные</option>
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <button class="note-btn" type="submit">Показать</button>
+                    {% if has_filters %}<a class="user-filter-reset" href="{% url 'notifications' %}">Сбросить</a>{% endif %}
+                </div>
+            </div>
+        </form>
+
+        <div class="notes-bar">
+            <p class="users-hint">Всего: {{ found_count }}. Непрочитанных: {{ unread_total }}.</p>
+
+            <form method="post" action="{% url 'notifications' %}" class="notes-bulk">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+                <button class="note-btn note-btn-light" type="submit" name="action" value="read_all"
+                        {% if not unread_total %}disabled{% endif %}>Отметить всё прочитанным</button>
+                <button class="note-btn note-btn-light" type="submit" name="action" value="delete_read"
+                        title="Удалить все прочитанные уведомления">Удалить прочитанные</button>
+            </form>
+        </div>
+
+        <ul class="notes-list">
+            {% for note in rows %}
+                <li class="note-item{% if not note.is_read %} is-unread{% endif %}">
+                    <div class="note-main">
+                        <div class="note-head">
+                            <span class="note-kind is-{{ note.kind }}">{{ note.get_kind_display }}</span>
+                            <strong class="note-title">{{ note.title }}</strong>
+                            {% if not note.is_read %}<span class="note-dot" title="Не прочитано"></span>{% endif %}
+                        </div>
+                        {% if note.text %}<p class="note-text">{{ note.text }}</p>{% endif %}
+                        <p class="note-meta users-hint">
+                            {{ note.created_at|date:"d.m.Y H:i" }}
+                            {% if note.on_date %}· событие: {{ note.on_date|date:"d.m.Y" }}{% endif %}
+                        </p>
+                    </div>
+
+                    <form method="post" action="{% url 'notifications' %}" class="note-actions">
+                        {% csrf_token %}
+                        <input type="hidden" name="id" value="{{ note.pk }}">
+                        <input type="hidden" name="next" value="{{ next_url }}">
+                        {% if note.url %}
+                            <button class="note-btn" type="submit" name="action" value="open">Открыть</button>
+                        {% endif %}
+                        {% if note.is_read %}
+                            <button class="note-btn note-btn-light" type="submit" name="action" value="unread">Не прочитано</button>
+                        {% else %}
+                            <button class="note-btn note-btn-light" type="submit" name="action" value="read">Прочитано</button>
+                        {% endif %}
+                        <button class="note-btn note-btn-danger" type="submit" name="action" value="delete">Удалить</button>
+                    </form>
+                </li>
+            {% empty %}
+                <li class="note-empty users-hint">
+                    {% if has_filters %}По этим условиям уведомлений нет.{% else %}Уведомлений пока нет. Здесь появятся замены, переносы и отмены пар, новые оценки и другое важное.{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+
+        {% if page_obj.has_other_pages %}
+            <nav class="pagination" aria-label="Страницы уведомлений">
+                {% if page_obj.has_previous %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Назад</a>
+                {% endif %}
+
+                {% for number in page_numbers %}
+                    {% if number is None %}
+                        <span class="pagination-gap">…</span>
+                    {% elif number == page_obj.number %}
+                        <span class="pagination-current" aria-current="page">{{ number }}</span>
+                    {% else %}
+                        <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ number }}">{{ number }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Вперёд →</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

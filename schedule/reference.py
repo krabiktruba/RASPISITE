@@ -106,7 +106,7 @@ def groups_table():
                 ),
                 _cell(str(group.shift_id), sort=group.shift_id),
                 _teacher_cell(group.group_curator),
-                _cell(_tag_text(group.group_tag)),
+                _cell(group.group_tag.full_name),
                 _cell(group.room),
                 _cell(
                     str(students.get(group.pk, 0)),
@@ -126,7 +126,7 @@ def groups_table():
             {"label": "Курс", "number": True},
             {"label": "Смена", "number": True},
             {"label": "Куратор"},
-            {"label": "Тег"},
+            {"label": "Факультет"},
             {"label": "Кабинет"},
             {"label": "Студентов", "number": True},
             {"label": "Пар в неделю", "number": True},
@@ -188,7 +188,7 @@ def subjects_table():
 
     rows = []
 
-    pairs = Pair.objects.select_related("teacher").order_by(
+    pairs = Pair.objects.select_related("teacher", "faculty").order_by(
         "pair_name", "pair_id"
     )
 
@@ -199,6 +199,10 @@ def subjects_table():
             [
                 _cell(pair.pair_name),
                 _teacher_cell(pair.teacher),
+                _cell(
+                    f"{pair.faculty.code}, {pair.course_id} курс",
+                    sort=f"{pair.faculty.code}{pair.course_id}",
+                ),
                 _cell(_names(names)),
                 _cell(
                     _short(pair.description),
@@ -212,6 +216,7 @@ def subjects_table():
         "columns": [
             {"label": "Предмет"},
             {"label": "Преподаватель"},
+            {"label": "Факультет, курс"},
             {"label": "Группы"},
             {"label": "Описание"},
         ],

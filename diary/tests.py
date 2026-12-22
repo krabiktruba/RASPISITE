@@ -18,11 +18,15 @@ from schedule.models import (
     Shift,
     Teacher,
 )
+from schedule.tests import tag_code
 
 
 def make_pair(group, teacher, name):
     """Пара, привязанная к группе."""
-    pair = Pair.objects.create(teacher=teacher, pair_name=name)
+    pair = Pair.objects.create(
+        teacher=teacher, pair_name=name,
+        faculty=group.group_tag, course=group.group_course,
+    )
     PairGroup.objects.create(pair=pair, group=group)
 
     return pair
@@ -43,7 +47,11 @@ class DiaryBase(TestCase):
     def setUpTestData(cls):
         course = Course.objects.create(course_id=1)
         shift = Shift.objects.create(shift_id=1)
+        cls.faculty = GroupTag.objects.create(
+            code="ТТ", tag_name="Тестовый факультет"
+        )
         cls.group = Group.objects.create(
+            group_tag=cls.faculty,
             group_name="А-01", group_course=course, shift=shift
         )
         cls.teacher = Teacher.objects.create(teacher_name="Иванов И. И.")
@@ -185,9 +193,11 @@ class DiaryHookupTests(DiaryBase):
         self.assertIn("diary", settings.INSTALLED_APPS)
         self.assertEqual(reverse("diary_home"), "/diary/")
 
-    def test_tests_build_diary_tables_from_models(self):
-        self.assertIn("diary", settings.MIGRATION_MODULES)
-        self.assertIsNone(settings.MIGRATION_MODULES["diary"])
+    def test_diary_tables_come_from_migrations(self):
+        # У дневника есть собственные миграции, отключать их для тестов не надо
+        folder = Path(settings.BASE_DIR) / "diary" / "migrations"
+
+        self.assertTrue(any(folder.glob("0*.py")))
 
     def test_home_needs_login(self):
         response = self.client.get(reverse("diary_home"))
@@ -202,56 +212,14 @@ class DiaryHookupTests(DiaryBase):
         response = self.client.get(reverse("diary_home"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "diary/index.html")
+        # Студенту — его дневник; выбор группы — преподавателю (diary/index.html)
+        self.assertTemplateUsed(response, "diary/student.html")
         self.assertContains(response, "<h1>ДНЕВНИК</h1>", count=1)
 
     def test_model_is_in_admin(self):
         from django.contrib import admin
 
         self.assertIn(Mark, admin.site._registry)
-
-
-class SqlScriptTests(TestCase):
-    """Скрипт создания таблицы согласован с моделью (базы тут нет)."""
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        path = Path(settings.BASE_DIR) / "database" / "add_diary_tables.py"
-        cls.script = path.read_text(encoding="utf-8")
-
-    def test_table_and_columns(self):
-        self.assertIn(f'"{Mark._meta.db_table}"', self.script)
-
-        for field in Mark._meta.concrete_fields:
-            with self.subTest(column=field.column):
-                self.assertIn(field.column, self.script)
-
-    def test_constraints_and_indexes_have_model_names(self):
-        for constraint in Mark._meta.constraints:
-            with self.subTest(constraint=constraint.name):
-                self.assertIn(constraint.name, self.script)
-
-        for index in Mark._meta.indexes:
-            with self.subTest(index=index.name):
-                self.assertIn(index.name, self.script)
-
-    def test_foreign_keys_point_at_existing_tables(self):
-        for table in ("auth_user", '"Pairs"', '"Teacher"'):
-            self.assertIn(f"REFERENCES {table}", self.script)
-
-    def test_score_without_points_is_rejected_by_the_script_rule(self):
-        self.assertIn("score IS NOT NULL", self.script)
-        self.assertIn(
-            "DROP CONSTRAINT IF EXISTS diary_mark_kind_score", self.script
-        )
-
-    def test_script_is_safe_to_repeat(self):
-        self.assertIn("CREATE TABLE IF NOT EXISTS", self.script)
-        self.assertEqual(
-            self.script.count("CREATE INDEX IF NOT EXISTS"),
-            len(Mark._meta.indexes),
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -261,8 +229,8 @@ class SqlScriptTests(TestCase):
 from unittest import mock
 
 from django.contrib.messages import get_messages
-from django.test.utils import CaptureQueriesContext
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from schedule.dates import week_start
 from schedule.models import (
@@ -346,6 +314,7 @@ class LessonBase(DiaryBase):
         cls.vera = make_student("vera", "Ветрова", "Вера", cls.group)
 
         other_group = Group.objects.create(
+            group_tag=cls.faculty,
             group_name="Б-02", group_course=cls.group.group_course,
             shift=cls.group.shift,
         )
@@ -739,7 +708,10 @@ class GroupDiaryPageTests(GroupBase):
 
         self.assertNotContains(response, 'name="m_')
         self.assertFalse(response.context["can_edit"])
-        self.assertNotContains(response, "Сохранить")
+        # Кнопки сохранения оценок нет (у заметки к предмету своя кнопка)
+        self.assertNotContains(
+            response, 'class="user-filter-button" type="submit">Сохранить'
+        )
 
     def test_today_is_open_for_marks(self):
         response = self.open_group(self.teacher_user, today=LESSON)
@@ -824,6 +796,7 @@ class GroupDiaryPageTests(GroupBase):
 
     def test_group_without_students_says_so(self):
         empty = Group.objects.create(
+            group_tag=self.faculty,
             group_name="В-03", group_course=self.group.group_course,
             shift=self.group.shift,
         )
@@ -838,7 +811,11 @@ class GroupDiaryPageTests(GroupBase):
         form = response.content.decode().split("data-diary-form")[1]
 
         self.assertIn("csrfmiddlewaretoken", form.split("</form>")[0])
-        self.assertContains(response, "Сохранить", count=1)
+        # Одна кнопка оценок; ещё одна «Сохранить» — у заметки к предмету
+        self.assertContains(
+            response,
+            'class="user-filter-button" type="submit">Сохранить', count=1,
+        )
 
     def test_diary_script_is_loaded_with_the_base_script(self):
         response = self.open_group(self.admin)
@@ -1401,6 +1378,9 @@ class StudentDiaryTests(StudentDiaryBase):
         self.assertContains(response, "Понедельник, 19 октября 2026")
 
     def test_week_without_lessons(self):
+        # Расписание повторяется каждую неделю, поэтому «пустая неделя» —
+        # это группа вообще без пар
+        Day.objects.all().delete()
         response = self.page(self.anna, query="?date=2026-10-17")
 
         self.assertEqual(response.context["days"], [])
@@ -1516,9 +1496,10 @@ class StudentSummaryTests(StudentDiaryBase):
 
         summary = self.page(self.anna).context["summary"]
 
-        self.assertEqual(summary, {
-            "average": 85.5, "scores": 2, "absent": 1, "ill": 1,
-        })
+        self.assertEqual(
+            {key: summary[key] for key in ("average", "scores", "absent", "ill")},
+            {"average": 85.5, "scores": 2, "absent": 1, "ill": 1},
+        )
 
     def test_no_scores_no_average(self):
         summary = self.page(self.anna).context["summary"]
@@ -1681,7 +1662,7 @@ class GroupChoiceTests(LessonBase):
         self.assertContains(response, "Сбросить")
 
     def test_search_by_tag_name(self):
-        tag = GroupTag.objects.create(tag_name="Программисты")
+        tag = GroupTag.objects.create(code=tag_code("Программисты"), tag_name="Программисты")
         self.group.group_tag = tag
         self.group.save()
 
@@ -1701,7 +1682,7 @@ class GroupChoiceTests(LessonBase):
         self.assertEqual(self.names(response), [])
 
     def test_tile_has_only_name_and_tag(self):
-        tag = GroupTag.objects.create(tag_name="Программирование")
+        tag = GroupTag.objects.create(code=tag_code("Программирование"), tag_name="Программирование")
         self.group.group_tag = tag
         self.group.group_curator = self.teacher
         self.group.save()
@@ -1758,7 +1739,7 @@ class ThinDiaryDesignTests(TestCase):
         block = css[css.index("Раунд 21"):]
 
         self.assertIn(".student-mark {", block)
-        self.assertIn("border: 1px solid #e5e7eb;", block)
+        self.assertIn("border: 1px solid var(--line);", block)
 
 
 # ---------------------------------------------------------------------------
@@ -2035,16 +2016,15 @@ class JournalSubjectTests(JournalBase):
     def setUp(self):
         self.physics = self.add_lesson(self.teacher, "Физика")
 
-    def test_subject_options_only_when_a_group_is_chosen(self):
+    def test_subject_options_do_not_depend_on_chosen_groups(self):
         none = self.journal(self.admin, {"f": "1", "week": "1"})
         some = self.journal(self.admin, self.week_params())
 
-        self.assertEqual(none.context["subject_options"], [])
-        self.assertNotContains(none, 'name="subject"')
-        self.assertEqual(
-            some.context["subject_options"], ["Математика", "Физика"]
-        )
-        self.assertContains(some, 'name="subject"', count=2)
+        for response in (none, some):
+            self.assertEqual(
+                response.context["subject_options"], ["Математика", "Физика"]
+            )
+            self.assertContains(response, 'name="subject"', count=2)
 
     def test_subject_filter_narrows_columns(self):
         all_columns = self.journal(self.admin, self.week_params())
@@ -2264,6 +2244,895 @@ class JournalPeriodTests(JournalBase):
         self.assertEqual(len(long), len(short))
 
 
+class JournalAveragesTests(JournalBase):
+    """Режим «только средние»: студенты × предметы и общий балл."""
+
+    def setUp(self):
+        self.physics = self.add_lesson(self.teacher, "Физика")
+
+    def avg_params(self, **extra):
+        return self.week_params(avg="1", **extra)
+
+    def avg(self, user=None, params=None, today=LESSON):
+        response = self.journal(user or self.admin, params or self.avg_params(),
+                                today=today)
+
+        return response, response.context["avg"]
+
+    def row(self, avg, name):
+        return next(r for r in avg["rows"] if r["name"].startswith(name))
+
+    def texts(self, row):
+        return [cell["text"] for cell in row["cells"]]
+
+    def marks_for_anna(self):
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.anna, score=100, pair_number=2)
+        self.mark(student=self.anna, pair=self.physics, lesson_date=TUESDAY,
+                  score=70)
+        self.mark(student=self.boris, kind=MARK_ABSENT, score=None)
+
+    def test_averages_per_subject_and_overall(self):
+        self.marks_for_anna()
+
+        response, avg = self.avg()
+        anna = self.row(avg, "Яблокова")
+        boris = self.row(avg, "Борисов")
+
+        self.assertTrue(response.context["averages_mode"])
+        self.assertEqual(response.context["auto_averages"], "")
+        self.assertEqual(avg["subjects"], ["Математика", "Физика"])
+        self.assertEqual(self.texts(anna), ["90,0", "70,0"])
+        # Общий — среднее всех баллов, а не среднее средних
+        self.assertEqual(anna["overall"], "83,3")
+        self.assertEqual(anna["scores"], 3)
+        # «Н» в среднее не входит
+        self.assertEqual(self.texts(boris), ["—", "—"])
+        self.assertEqual(boris["overall"], "—")
+        self.assertEqual(len(avg["rows"]), 3)
+
+    def test_group_and_total_rows(self):
+        self.marks_for_anna()
+        self.mark(student=self.vera, score=60)
+
+        _response, avg = self.avg()
+        group = avg["groups"][0]
+
+        self.assertEqual(group["students"], 3)
+        self.assertEqual(group["scores"], 4)
+        self.assertEqual([c["text"] for c in group["cells"]], ["80,0", "70,0"])
+        self.assertEqual(group["overall"], "77,5")
+        self.assertEqual(avg["total"]["overall"], "77,5")
+        self.assertEqual(avg["total"]["scores"], 4)
+
+    def test_same_numbers_as_the_full_table(self):
+        # Только оценки за настоящие занятия: так обе таблицы совпадают
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.anna, pair=self.physics, lesson_date=TUESDAY,
+                  score=70)
+        self.mark(student=self.boris, kind=MARK_ABSENT, score=None)
+
+        full = self.journal(self.admin, self.week_params())
+        _response, avg = self.avg()
+
+        self.assertEqual(full.context["average"], avg["total"]["overall"])
+        self.assertEqual(full.context["scores_count"], avg["total"]["scores"])
+        self.assertEqual(
+            {r["name"]: r["average"] for r in full.context["rows"]},
+            {r["name"]: r["overall"] for r in avg["rows"]},
+        )
+
+    def test_no_lessons_are_resolved_in_averages_mode(self):
+        with mock.patch("diary.journal._lessons_of") as lessons:
+            self.avg()
+
+        lessons.assert_not_called()
+
+    def test_marks_outside_the_period_are_ignored(self):
+        self.mark(student=self.anna, score=90)
+        self.mark(student=self.anna, score=10, lesson_date=date(2026, 10, 12))
+
+        _response, avg = self.avg()
+
+        self.assertEqual(self.row(avg, "Яблокова")["overall"], "90,0")
+
+    def test_semester_period_includes_earlier_weeks(self):
+        self.semester()
+        self.mark(student=self.anna, score=90)
+        self.mark(student=self.anna, score=10, lesson_date=date(2026, 10, 12))
+
+        _response, avg = self.avg(
+            params={"f": "1", "group": [self.group.pk], "semester": 1,
+                    "avg": "1"}
+        )
+
+        self.assertEqual(self.row(avg, "Яблокова")["overall"], "50,0")
+
+    def test_teacher_sees_only_his_own_lessons(self):
+        chemistry = self.add_lesson(
+            self.other_teacher, "Химия", number=2
+        )
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.anna, pair=chemistry, lesson_date=TUESDAY,
+                  score=60)
+
+        _r, mine = self.avg(self.teacher_user)
+        _r, theirs = self.avg(self.other_user)
+
+        self.assertEqual(mine["subjects"], ["Математика"])
+        self.assertEqual(self.row(mine, "Яблокова")["overall"], "80,0")
+        self.assertEqual(theirs["subjects"], ["Химия"])
+        self.assertEqual(self.row(theirs, "Яблокова")["overall"], "60,0")
+
+    def test_curator_and_admin_see_all_marks_of_the_group(self):
+        chemistry = self.add_lesson(
+            self.other_teacher, "Химия", number=2
+        )
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.anna, pair=chemistry, lesson_date=TUESDAY,
+                  score=60)
+        self.group.group_curator = self.teacher
+        self.group.save()
+
+        for user in (self.teacher_user, self.admin):
+            with self.subTest(user=user.username):
+                _r, avg = self.avg(user)
+
+                self.assertEqual(avg["subjects"], ["Математика", "Химия"])
+                self.assertEqual(self.row(avg, "Яблокова")["overall"], "70,0")
+
+    def test_mark_set_by_the_teacher_is_his_even_in_a_foreign_pair(self):
+        chemistry = self.add_lesson(
+            self.other_teacher, "Химия", number=2
+        )
+        self.mark(student=self.anna, pair=chemistry, lesson_date=TUESDAY,
+                  score=60, teacher=self.teacher)
+
+        _r, avg = self.avg(self.teacher_user)
+
+        self.assertEqual(avg["subjects"], ["Химия"])
+
+    def test_subject_filter(self):
+        self.marks_for_anna()
+
+        _r, avg = self.avg(params=self.avg_params(subject="Физика"))
+
+        self.assertEqual(avg["subjects"], ["Физика"])
+        self.assertEqual(self.row(avg, "Яблокова")["overall"], "70,0")
+
+    def test_chosen_subject_without_scores_is_still_a_column(self):
+        _r, avg = self.avg(params=self.avg_params(subject="Физика"))
+
+        self.assertEqual(avg["subjects"], ["Физика"])
+        self.assertEqual(self.texts(self.row(avg, "Яблокова")), ["—"])
+
+    def test_page_shows_the_table_and_keeps_the_mode_in_links(self):
+        self.marks_for_anna()
+
+        response = self.journal(self.admin, self.avg_params())
+        html = response.content.decode()
+
+        self.assertContains(response, "journal-avg-grid")
+        self.assertContains(response, "Общий")
+        self.assertContains(response, "Все выбранные", count=0)
+        self.assertRegex(html, r'name="avg" value="1"[^>]* checked')
+        self.assertIn("avg=1", response.context["prev_url"])
+        self.assertIn("avg=1", response.context["next_url"])
+
+    def test_full_table_does_not_keep_the_mode(self):
+        response = self.journal(self.admin, self.week_params())
+
+        self.assertFalse(response.context["averages_mode"])
+        self.assertNotIn("avg=1", response.context["prev_url"])
+        self.assertNotContains(response, "journal-avg-grid")
+
+    def test_many_groups_have_a_total_row(self):
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.stranger, score=60)
+
+        response = self.journal(
+            self.admin, self.avg_params(group=[self.group.pk, self.other_group.pk])
+        )
+
+        self.assertContains(response, "Все выбранные")
+        self.assertEqual(response.context["avg"]["total"]["overall"], "70,0")
+
+    def test_period_too_big_for_the_table_switches_to_averages(self):
+        self.mark(student=self.anna, score=80)
+
+        with mock.patch("diary.journal.GRID_MAX_DAY_GROUPS", 3):
+            response = self.journal(self.admin, self.week_params())
+
+        self.assertTrue(response.context["averages_mode"])
+        self.assertEqual(response.context["auto_averages"], "period")
+        self.assertEqual(response.context["columns"], [])
+        self.assertContains(response, "показаны средние оценки")
+        self.assertEqual(response.context["avg"]["total"]["overall"], "80,0")
+
+    def test_table_too_big_switches_to_averages(self):
+        with mock.patch("diary.journal.GRID_MAX_CELLS", 2):
+            response = self.journal(self.admin, self.week_params())
+
+        self.assertTrue(response.context["averages_mode"])
+        self.assertEqual(response.context["auto_averages"], "size")
+        self.assertContains(response, "слишком большой")
+
+    def test_normal_selection_stays_a_full_table(self):
+        response = self.journal(self.admin, self.week_params())
+
+        self.assertFalse(response.context["averages_mode"])
+        self.assertEqual(response.context["auto_averages"], "")
+        self.assertTrue(response.context["has_columns"])
+
+    def test_long_period_is_not_cut_silently(self):
+        from django.http import QueryDict
+
+        from .journal import Filters, resolve_period
+
+        self.semester(1, date(2025, 9, 1), date(2026, 12, 31))
+        today = date(2026, 10, 19)
+        days, _label, _week, _notes = resolve_period(
+            Filters(QueryDict("f=1&semester=1"), today), today
+        )
+
+        self.assertEqual(len(days), (today - date(2025, 9, 1)).days + 1)
+        self.assertGreater(len(days), 400)
+
+    def test_too_many_students_leave_only_group_totals(self):
+        self.mark(student=self.anna, score=80)
+
+        with mock.patch("diary.averages.MAX_STUDENT_ROWS", 2):
+            response, avg = self.avg()
+
+        self.assertTrue(avg["rows_hidden"])
+        self.assertEqual(avg["rows"], [])
+        self.assertEqual(avg["groups"][0]["overall"], "80,0")
+        self.assertContains(response, "Студентов слишком много")
+
+    def test_without_students_the_page_says_so(self):
+        Profile.objects.filter(group=self.group).delete()
+
+        response = self.journal(self.admin, self.avg_params())
+
+        self.assertContains(response, "пока нет студентов")
+
+    def test_without_marks_everything_is_dashes(self):
+        _r, avg = self.avg()
+
+        self.assertEqual(avg["total"]["overall"], "—")
+        self.assertEqual(avg["total"]["scores"], 0)
+        self.assertEqual(self.row(avg, "Яблокова")["overall"], "—")
+
+    def test_scores_are_read_with_one_query(self):
+        self.marks_for_anna()
+
+        with CaptureQueriesContext(connection) as queries:
+            self.avg()
+
+        marks = [q for q in queries if "DiaryMark" in q["sql"]]
+
+        # Один запрос на баллы и один на зачёты (раунд 66), сколько бы
+        # студентов и предметов ни было
+        self.assertEqual(len(marks), 2)
+
+    def test_group_totals_in_averages_mode(self):
+        self.mark(student=self.anna, score=80)
+
+        response = self.journal(
+            self.admin, {"f": "1", "week": "1", "date": "2026-10-19",
+                         "avg": "1", "group": "all"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        stats = {s["group"].group_name: s for s in response.context["group_stats"]}
+
+        self.assertIsNone(stats["А-01"]["lessons"])
+        self.assertEqual(stats["А-01"]["scores"], 1)
+        self.assertEqual(stats["А-01"]["average"], "80,0")
+        self.assertContains(response, "—")
+
+
+class JournalFilterBarTests(JournalBase):
+    """Панель фильтров: умолчания, «все», запоминание выбора, предметы."""
+
+    COOKIE = "raspisite_journal"
+
+    def test_bar_has_three_popovers_and_a_submit_button(self):
+        html = self.journal(self.admin, self.week_params()).content.decode()
+
+        self.assertEqual(html.count("data-pop>"), 3)
+        for title in ("Группы", "Семестр / курс", "Предметы", "Показать"):
+            self.assertIn(title, html)
+
+        self.assertIn('data-journal-week', html)
+        self.assertIn('data-journal-all="semester"', html)
+        self.assertIn('data-journal-all="course"', html)
+
+    def test_closed_buttons_do_not_show_the_selection(self):
+        html = self.journal(self.admin, self.week_params()).content.decode()
+        buttons = re.findall(r'<summary class="jf-button">(.*?)</summary>', html)
+
+        self.assertEqual(buttons, ["Группы", "Семестр / курс", "Предметы"])
+
+    def test_week_is_the_first_chip_of_the_period_list(self):
+        html = self.journal(self.admin, self.week_params()).content.decode()
+        period = html.split("Семестр / курс")[1]
+
+        self.assertLess(period.index("Неделя"), period.index("Семестры"))
+        self.assertLess(period.index("Семестры"), period.index("Курсы"))
+
+    def test_toggle_is_in_the_header_and_blue_when_on(self):
+        off = self.journal(self.admin, self.week_params()).content.decode()
+        on = self.journal(self.admin, self.week_params(avg="1")).content.decode()
+
+        self.assertIn('class="journal-toggle"', off)
+        self.assertIn('class="journal-toggle is-on"', on)
+        self.assertIn('for="jf-avg"', on)
+        self.assertIn('id="jf-avg"', on)
+
+    def test_group_all_means_every_available_group(self):
+        response = self.journal(
+            self.admin, {"f": "1", "week": "1", "group": "all"}
+        )
+
+        self.assertTrue(response.context["filters"].groups_all)
+        self.assertEqual(
+            [g.group_name for g in response.context["chosen"]], ["А-01", "Б-02"]
+        )
+        self.assertIn('value="all" data-all', response.content.decode())
+
+    def test_group_all_for_a_teacher_is_limited_to_his_groups(self):
+        response = self.journal(
+            self.teacher_user, {"f": "1", "week": "1", "group": "all"}
+        )
+
+        self.assertEqual(
+            [g.group_name for g in response.context["chosen"]], ["А-01"]
+        )
+
+    def test_group_all_wins_over_listed_groups_and_is_kept_in_links(self):
+        response = self.journal(
+            self.admin,
+            {"f": "1", "week": "1", "group": ["all", self.group.pk]},
+        )
+
+        self.assertEqual(response.context["filters"].groups, [])
+        self.assertIn("group=all", response.context["next_url"])
+
+    def test_teacher_without_choice_gets_his_curated_groups(self):
+        self.group.group_curator = self.teacher
+        self.group.save()
+
+        response = self.journal(self.teacher_user)
+
+        self.assertEqual(
+            [g.group_name for g in response.context["chosen"]], ["А-01"]
+        )
+        self.assertTrue(response.context["defaulted"])
+        self.assertContains(response, "Показаны ваши группы")
+
+    def test_teacher_without_curated_groups_gets_all_of_his(self):
+        response = self.journal(self.teacher_user)
+
+        self.assertEqual(
+            [g.group_name for g in response.context["chosen"]], ["А-01"]
+        )
+        self.assertTrue(response.context["defaulted"])
+
+    def test_admin_has_no_default_group(self):
+        response = self.journal(self.admin)
+
+        self.assertEqual(response.context["chosen"], [])
+        self.assertFalse(response.context["defaulted"])
+
+    def test_explicit_choice_beats_the_default(self):
+        response = self.journal(self.teacher_user, {"f": "1", "week": "1"})
+
+        self.assertEqual(response.context["chosen"], [])
+        self.assertFalse(response.context["defaulted"])
+
+    def test_submitted_form_is_remembered_in_a_cookie(self):
+        response = self.journal(
+            self.admin, self.week_params(avg="1", subject="Физика")
+        )
+
+        cookie = response.cookies[self.COOKIE]
+
+        self.assertEqual(cookie["samesite"], "Lax")
+        self.assertGreater(int(cookie["max-age"]), 24 * 3600)
+
+        from urllib.parse import unquote
+
+        text = unquote(cookie.value)
+
+        self.assertTrue(text.startswith(f"{self.admin.pk}:"))
+        self.assertIn(f"group={self.group.pk}", text)
+        self.assertIn("avg=1", text)
+        # Дата в cookie не хранится: журнал открывается на текущей неделе
+        self.assertNotIn("date=", text)
+
+    def test_plain_open_does_not_write_the_cookie(self):
+        self.assertNotIn(self.COOKIE, self.journal(self.admin).cookies)
+
+    def test_remembered_choice_is_used_when_nothing_is_chosen(self):
+        self.journal(self.admin, self.week_params(self.other_group, avg="1"))
+
+        with today_is(LESSON):
+            response = self.client.get(reverse("diary_journal"))
+
+        self.assertTrue(response.context["filters"].restored)
+        self.assertTrue(response.context["averages_mode"])
+        self.assertEqual(
+            [g.group_name for g in response.context["chosen"]], ["Б-02"]
+        )
+        self.assertTrue(response.context["has_filters"])
+
+    def test_address_beats_the_remembered_choice(self):
+        self.journal(self.admin, self.week_params(self.other_group))
+
+        with today_is(LESSON):
+            response = self.client.get(
+                reverse("diary_journal"), self.week_params(self.group)
+            )
+
+        self.assertFalse(response.context["filters"].restored)
+        self.assertEqual(
+            [g.group_name for g in response.context["chosen"]], ["А-01"]
+        )
+
+    def test_remembered_choice_of_another_person_is_ignored(self):
+        self.journal(self.admin, self.week_params(self.other_group))
+        self.client.cookies[self.COOKIE] = self.client.cookies[self.COOKIE].value
+        self.client.force_login(self.teacher_user)
+
+        with today_is(LESSON):
+            response = self.client.get(reverse("diary_journal"))
+
+        self.assertFalse(response.context["filters"].restored)
+
+    def test_foreign_groups_in_the_cookie_are_dropped(self):
+        self.journal(self.admin, self.week_params(self.other_group))
+        value = self.client.cookies[self.COOKIE].value
+        # Тот же человек теряет доступ: преподаватель с чужой кукой
+        from urllib.parse import quote, unquote
+
+        text = unquote(value).replace(f"{self.admin.pk}:", f"{self.teacher_user.pk}:")
+        self.client.force_login(self.teacher_user)
+        self.client.cookies[self.COOKIE] = quote(text, safe="")
+
+        with today_is(LESSON):
+            response = self.client.get(reverse("diary_journal"))
+
+        self.assertEqual(response.context["chosen"], [])
+
+    def test_broken_cookie_is_ignored(self):
+        self.client.force_login(self.admin)
+
+        for junk in ("", "abc", "99999:", "%FF%FE", ":::"):
+            with self.subTest(value=junk):
+                self.client.cookies[self.COOKIE] = junk
+
+                with today_is(LESSON):
+                    response = self.client.get(reverse("diary_journal"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(response.context["filters"].restored)
+
+    def test_reset_forgets_the_choice(self):
+        self.journal(self.admin, self.week_params())
+
+        response = self.client.get(reverse("diary_journal"), {"reset": "1"})
+
+        self.assertRedirects(
+            response, reverse("diary_journal"), fetch_redirect_response=False
+        )
+        self.assertEqual(response.cookies[self.COOKIE]["max-age"], 0)
+
+    def test_reset_link_appears_only_with_a_choice(self):
+        plain = self.journal(self.admin)
+        chosen = self.journal(self.admin, self.week_params())
+
+        self.assertNotContains(plain, "jf-reset")
+        self.assertContains(chosen, "jf-reset")
+        self.assertIn("reset=1", chosen.context["reset_url"])
+
+    def test_oversized_choice_drops_subjects_from_the_cookie(self):
+        from urllib.parse import unquote
+
+        names = [f"Предмет {i} " + "я" * 40 for i in range(80)]
+        response = self.journal(
+            self.admin, self.week_params(subject=names, avg="1")
+        )
+        text = unquote(response.cookies[self.COOKIE].value)
+
+        self.assertNotIn("subject=", text)
+        self.assertIn("avg=1", text)
+        self.assertLess(len(response.cookies[self.COOKIE].value), 4000)
+
+    def test_old_general_address_remembers_the_choice_it_leads_to(self):
+        from urllib.parse import unquote
+
+        self.client.force_login(self.admin)
+
+        with today_is(LESSON):
+            response = self.client.get(
+                reverse("diary_journal_general"), follow=True
+            )
+
+        self.assertIn(self.COOKIE, response.cookies)
+        self.assertIn("group=all", unquote(response.cookies[self.COOKIE].value))
+
+    def test_subjects_for_a_teacher_are_his_own_plus_curated_groups(self):
+        self.add_lesson(self.other_teacher, "Химия")
+        self.add_lesson(self.other_teacher, "Биология", group=self.other_group)
+
+        mine = self.journal(self.teacher_user, self.week_params())
+
+        self.assertEqual(mine.context["subject_options"], ["Математика"])
+
+        self.group.group_curator = self.teacher
+        self.group.save()
+
+        curator = self.journal(self.teacher_user, self.week_params())
+
+        # Кураторская группа: все её предметы; чужая группа — не его
+        self.assertEqual(
+            curator.context["subject_options"], ["Математика", "Химия"]
+        )
+
+    def test_subject_of_another_group_still_filters(self):
+        self.add_lesson(self.other_teacher, "Биология", group=self.other_group)
+
+        response = self.journal(
+            self.admin, self.week_params(subject="Биология")
+        )
+
+        self.assertEqual(response.context["subjects"], ["Биология"])
+        self.assertEqual(response.context["columns"], [])
+
+    def test_replacement_subject_is_offered_to_the_replacing_teacher(self):
+        chemistry = self.add_lesson(self.other_teacher, "Химия")
+        self.change(
+            "REPLACE", day=TUESDAY, pair=chemistry, new_teacher=self.teacher
+        )
+
+        response = self.journal(self.teacher_user, self.week_params())
+
+        self.assertIn("Химия", response.context["subject_options"])
+
+    def test_script_has_search_all_and_picked_panel(self):
+        script = (DIARY_STATIC / "journal.js").read_text(encoding="utf-8")
+
+        for marker in ("data-pop-search", "data-all", "data-picked",
+                       "data-journal-avg", "data-journal-week",
+                       "Escape", "data-journal-all"):
+            self.assertIn(marker, script)
+
+    def test_css_has_two_rows_on_the_phone_and_blue_toggle(self):
+        css = STYLE.read_text(encoding="utf-8")
+
+        self.assertIn(".journal-toggle.is-on {", css)
+        self.assertIn("border-color: var(--accent);\n    background: var(--accent);", css)
+        self.assertIn("grid-template-columns: 1fr 1fr;", css)
+        self.assertIn(".jf [hidden]", css)
+
+
+class JournalExportTests(JournalBase):
+    """CSV по текущим настройкам, разделители групп, серая таблица."""
+
+    def setUp(self):
+        self.physics = self.add_lesson(self.teacher, "Физика")
+
+    def export(self, user, params=None, today=LESSON):
+        self.client.force_login(user)
+
+        with today_is(today):
+            return self.client.get(
+                reverse("diary_journal_export"),
+                self.week_params() if params is None else params,
+            )
+
+    def table(self, response):
+        import csv
+        import io
+
+        text = response.content.decode("utf-8-sig")
+
+        return list(csv.reader(io.StringIO(text), delimiter=";"))
+
+    def test_file_headers_and_encoding(self):
+        response = self.export(self.admin)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn(
+            'filename="raspisite_journal_2026-10-19.csv"',
+            response["Content-Disposition"],
+        )
+        self.assertTrue(response.content.startswith("\ufeff".encode("utf-8")))
+        self.assertIn(b"\r\n", response.content)
+
+    def test_full_table(self):
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.boris, kind=MARK_ABSENT, score=None)
+        self.mark(student=self.anna, pair=self.physics, lesson_date=TUESDAY,
+                  score=70)
+
+        rows = self.table(self.export(self.admin))
+        head, body = rows[0], rows[1:]
+
+        self.assertEqual(head[:4], ["Студент", "Группа", "Оценок", "Средний"])
+        self.assertEqual(
+            head[4:],
+            ["19.10.2026 · 1 пара · Математика",
+             "20.10.2026 · 1 пара · Физика"],
+        )
+        self.assertEqual(len(body), 3)
+
+        by_name = {row[0]: row for row in body}
+
+        self.assertEqual(
+            by_name["Яблокова Анна"][1:], ["А-01", "2", "75,0", "80", "70"]
+        )
+        self.assertEqual(
+            by_name["Борисов Борис"][1:], ["А-01", "0", "—", "Н", ""]
+        )
+        self.assertEqual(
+            by_name["Ветрова Вера"][1:], ["А-01", "0", "—", "", ""]
+        )
+        self.assertTrue(all(len(row) == len(head) for row in rows))
+
+    def test_same_rows_as_the_page(self):
+        self.mark(student=self.anna, score=80)
+
+        page = self.journal(self.admin, self.week_params())
+        rows = self.table(self.export(self.admin))
+
+        self.assertEqual(
+            [row[0] for row in rows[1:]], self.names(page)
+        )
+
+    def test_cell_of_a_group_without_the_lesson_is_empty(self):
+        self.add_lesson(self.teacher, "Химия", group=self.other_group,
+                        weekday=3)
+
+        rows = self.table(
+            self.export(self.admin, self.week_params(self.group, self.other_group))
+        )
+        head = rows[0]
+        index = next(i for i, h in enumerate(head) if h.endswith("Химия"))
+
+        for row in rows[1:]:
+            self.assertEqual(row[index], "")
+
+    def test_averages_mode_with_group_rows(self):
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.anna, pair=self.physics, lesson_date=TUESDAY,
+                  score=70)
+        self.mark(student=self.stranger, score=60)
+
+        rows = self.table(
+            self.export(
+                self.admin,
+                self.week_params(self.group, self.other_group, avg="1"),
+            )
+        )
+
+        self.assertEqual(rows[0][0:2], ["Студент", "Группа"])
+        self.assertEqual(rows[0][2:], ["Математика", "Физика", "Общий"])
+        self.assertEqual(rows[-3][0], "Итого: А-01")
+        self.assertEqual(rows[-2][0], "Итого: Б-02")
+        self.assertEqual(rows[-1][0], "Все выбранные")
+        self.assertEqual(rows[-3][2:], ["80,0", "70,0", "75,0"])
+        self.assertEqual(rows[-1][-1], "70,0")
+
+    def test_big_selection_exports_averages_too(self):
+        self.mark(student=self.anna, score=80)
+
+        with mock.patch("diary.journal.GRID_MAX_DAY_GROUPS", 3):
+            rows = self.table(self.export(self.admin))
+
+        self.assertIn("Общий", rows[0])
+        self.assertNotIn("Оценок", rows[0])
+
+    def test_teacher_gets_only_what_he_sees(self):
+        chemistry = self.add_lesson(self.other_teacher, "Химия", weekday=3)
+        self.mark(student=self.anna, pair=chemistry, lesson_date=date(2026, 10, 21),
+                  score=60)
+
+        rows = self.table(self.export(self.teacher_user))
+
+        self.assertFalse(any("Химия" in cell for cell in rows[0]))
+        self.assertTrue(any("Математика" in cell for cell in rows[0]))
+
+    def test_formula_like_names_are_escaped(self):
+        self.anna.last_name = "=HYPERLINK(1)"
+        self.anna.save()
+
+        rows = self.table(self.export(self.admin))
+
+        self.assertTrue(
+            any(row[0].startswith("'=HYPERLINK") for row in rows[1:])
+        )
+        self.assertFalse(any(row[0].startswith("=") for row in rows))
+
+    def test_nothing_chosen_goes_back_to_the_journal(self):
+        response = self.export(self.admin, {"f": "1", "week": "1"})
+
+        self.assertRedirects(
+            response, reverse("diary_journal"), fetch_redirect_response=False
+        )
+
+    def test_students_and_guests_are_refused(self):
+        self.assertEqual(self.export(self.anna).status_code, 403)
+
+        self.client.logout()
+        response = self.client.get(reverse("diary_journal_export"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("login", response["Location"])
+
+    def test_foreign_group_is_ignored(self):
+        response = self.export(
+            self.teacher_user, self.week_params(self.other_group)
+        )
+
+        self.assertRedirects(
+            response, reverse("diary_journal"), fetch_redirect_response=False
+        )
+
+    def test_export_button_carries_the_current_settings(self):
+        response = self.journal(self.admin, self.week_params(avg="1"))
+        url = response.context["export_url"]
+
+        self.assertTrue(url.startswith(reverse("diary_journal_export") + "?"))
+        self.assertIn(f"group={self.group.pk}", url)
+        self.assertIn("avg=1", url)
+        self.assertIn("date=2026-10-19", url)
+        self.assertContains(response, "экспорт по текущим настройкам")
+        self.assertContains(response, 'class="date-nav-link journal-export"')
+
+    def test_no_export_button_without_groups(self):
+        none = self.journal(self.admin, {"f": "1", "week": "1"})
+
+        self.assertEqual(none.context["export_url"], "")
+        self.assertNotContains(none, "экспорт по текущим настройкам")
+
+    def test_button_url_gives_the_same_file_as_the_page_shows(self):
+        self.mark(student=self.anna, score=80)
+
+        page = self.journal(self.admin, self.week_params())
+        self.client.force_login(self.admin)
+
+        with today_is(LESSON):
+            file = self.client.get(page.context["export_url"])
+
+        self.assertEqual(
+            [row[0] for row in self.table(file)[1:]], self.names(page)
+        )
+
+    # ----- строки-разделители групп -----
+
+    def divider_page(self, **extra):
+        return self.journal(
+            self.admin,
+            self.week_params(self.group, self.other_group, **extra),
+        )
+
+    def test_dividers_between_groups_in_the_full_table(self):
+        self.mark(student=self.anna, score=80)
+
+        response = self.divider_page()
+
+        self.assertContains(response, 'class="journal-divider"', count=2)
+        self.assertContains(response, "занятий: ", count=2)
+
+        flagged = [r["group"] for r in response.context["rows"] if r.get("divider")]
+
+        self.assertEqual(flagged, ["А-01", "Б-02"])
+
+    def test_no_divider_for_a_single_group(self):
+        response = self.journal(self.admin, self.week_params())
+
+        self.assertNotContains(response, 'class="journal-divider"')
+
+    def test_dividers_in_averages_carry_group_subtotals(self):
+        self.mark(student=self.anna, score=80)
+        self.mark(student=self.stranger, score=60)
+
+        response = self.divider_page(avg="1")
+        html = response.content.decode()
+
+        self.assertEqual(html.count('class="journal-divider"'), 2)
+        # Итоги групп — в разделителях; внизу только «Все выбранные»
+        footer = html.split("<tfoot>")[1]
+
+        self.assertIn("Все выбранные", footer)
+        self.assertNotIn("А-01", footer)
+
+    def test_single_group_averages_keep_the_group_row_at_the_bottom(self):
+        response = self.journal(self.admin, self.week_params(avg="1"))
+        footer = response.content.decode().split("<tfoot>")[1]
+
+        self.assertIn("А-01", footer)
+        self.assertNotContains(response, 'class="journal-divider"')
+
+    def test_hidden_student_rows_keep_group_rows_at_the_bottom(self):
+        with mock.patch("diary.averages.MAX_STUDENT_ROWS", 1):
+            response = self.divider_page(avg="1")
+
+        footer = response.content.decode().split("<tfoot>")[1]
+
+        self.assertNotContains(response, 'class="journal-divider"')
+        self.assertIn("А-01", footer)
+        self.assertIn("Б-02", footer)
+        self.assertIn("Все выбранные", footer)
+
+    def test_css_has_gray_table_and_dividers(self):
+        css = STYLE.read_text(encoding="utf-8")
+        block = css[css.index("Раунд 42"):]
+
+        for selector in (".journal-grid tr.journal-divider th",
+                         ".journal-divider-title", "position: sticky;",
+                         "background: var(--stat-th);",
+                         "background: var(--divider-td);"):
+            self.assertIn(selector, block)
+
+
+class WhiteBackgroundStyleTests(TestCase):
+    """Раунды 44 и 48: фон страницы, таблицы без щелей, крупные предметы."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        css = STYLE.read_text(encoding="utf-8")
+        cls.head = css[:css.index("Раунд 44")]
+        cls.tail = css[css.index("Раунд 44"):]
+
+    def rule(self, selector, text):
+        """Тело первого правила, которое начинается с этого селектора."""
+        start = text.index("\n" + selector + " {")
+        end = text.index("}", start)
+
+        return text[start:end]
+
+    def test_page_uses_the_palette_background(self):
+        body = self.rule("body", self.head.replace("html,\nbody", "html"))
+
+        self.assertIn("background: var(--page-bg);", body)
+        self.assertNotIn("#f3f4f6", body)
+
+    def test_group_tile_is_white(self):
+        tile = self.rule(".diary-group-tile", self.head)
+
+        self.assertIn("background: var(--surface);", tile)
+        self.assertNotIn("#f3f4f6", tile)
+
+    def test_cards_keep_a_border_on_white(self):
+        self.assertIn(
+            "border: 1px solid var(--line-card);", self.rule(".day-card", self.tail)
+        )
+
+    def test_diary_tables_have_separate_borders(self):
+        grid = self.rule(".diary-grid", self.tail)
+
+        self.assertIn("border-collapse: separate;", grid)
+        self.assertIn("border-spacing: 0;", grid)
+
+        cells = self.tail[self.tail.index(".diary-grid th,"):]
+        cells = cells[:cells.index("}")]
+
+        self.assertIn("border-right: 1px solid var(--line);", cells)
+        self.assertIn("border-bottom: 1px solid var(--line);", cells)
+
+    def test_subject_names_are_bigger(self):
+        self.assertIn("font-size: 16px;", self.rule(".pair-name", self.tail))
+        self.assertIn(
+            "font-size: 13px;", self.rule(".diary-lesson-head", self.tail)
+        )
+
+
 class JournalDesignTests(TestCase):
     def css(self):
         return STYLE.read_text(encoding="utf-8")
@@ -2271,8 +3140,8 @@ class JournalDesignTests(TestCase):
     def test_absent_is_red_and_ill_is_blue_squares(self):
         css = self.css()
 
-        self.assertIn(".journal-flag.is-absent {\n    background: #dc2626;", css)
-        self.assertIn(".journal-flag.is-ill {\n    background: #2563eb;", css)
+        self.assertIn(".journal-flag.is-absent {\n    background: var(--danger);", css)
+        self.assertIn(".journal-flag.is-ill {\n    background: var(--info);", css)
         self.assertIn("width: 20px;\n    height: 20px;", css)
 
     def test_groups_are_told_apart_by_gray_and_white_stripes(self):
@@ -2280,12 +3149,12 @@ class JournalDesignTests(TestCase):
 
         self.assertIn(
             ".journal-grid tr.journal-stripe-a td,\n"
-            ".journal-grid tr.journal-stripe-a th {\n    background: #ffffff;",
+            ".journal-grid tr.journal-stripe-a th {\n    background: var(--surface);",
             css,
         )
         self.assertIn(
             ".journal-grid tr.journal-stripe-b td,\n"
-            ".journal-grid tr.journal-stripe-b th {\n    background: #eceef2;",
+            ".journal-grid tr.journal-stripe-b th {\n    background: var(--stripe-b-th);",
             css,
         )
 
@@ -2379,18 +3248,23 @@ class JournalStatsTests(JournalBase):
         )
 
 
-class GeneralJournalTests(JournalBase):
-    def page(self, user, params=None, today=LESSON):
+class GeneralJournalRedirectTests(JournalBase):
+    """«Общий журнал» слит с журналом: старый адрес ведёт на новую страницу."""
+
+    def old(self, user, params=None, today=LESSON, **extra):
         self.client.force_login(user)
 
         with today_is(today):
-            return self.client.get(reverse("diary_journal_general"), params or {})
+            return self.client.get(
+                reverse("diary_journal_general"), params or {}, **extra
+            )
 
-    def stats(self, response):
-        return {
-            item["group"].group_name: item
-            for item in response.context["group_stats"]
-        }
+    def target(self, response):
+        from urllib.parse import parse_qs, urlsplit
+
+        location = urlsplit(response["Location"])
+
+        return location.path, parse_qs(location.query)
 
     def test_access(self):
         url = reverse("diary_journal_general")
@@ -2398,11 +3272,74 @@ class GeneralJournalTests(JournalBase):
         self.assertRedirects(
             self.client.get(url), f"{reverse('login')}?next={url}"
         )
-        self.assertEqual(self.page(self.anna).status_code, 403)
-        self.assertEqual(self.page(self.admin).status_code, 200)
-        self.assertEqual(self.page(self.teacher_user).status_code, 200)
+        self.assertEqual(self.old(self.anna).status_code, 403)
 
-    def test_without_choice_all_available_groups(self):
+    def test_bare_address_opens_all_groups_with_averages(self):
+        response = self.old(self.admin)
+
+        self.assertEqual(response.status_code, 302)
+
+        path, query = self.target(response)
+
+        self.assertEqual(path, reverse("diary_journal"))
+        self.assertEqual(query["f"], ["1"])
+        self.assertEqual(query["week"], ["1"])
+        self.assertEqual(query["avg"], ["1"])
+        self.assertEqual(query["group"], ["all"])
+
+    def test_address_with_a_submitted_form_keeps_its_parameters(self):
+        _path, query = self.target(
+            self.old(self.admin, {"f": "1", "semester": "2", "reset": "1"})
+        )
+
+        self.assertEqual(query["semester"], ["2"])
+        self.assertEqual(query["group"], ["all"])
+        self.assertNotIn("avg", query)
+        self.assertNotIn("week", query)
+        self.assertNotIn("reset", query)
+
+    def test_chosen_groups_are_not_replaced_by_all(self):
+        _path, query = self.target(
+            self.old(self.admin, self.week_params(self.other_group))
+        )
+
+        self.assertEqual(query["group"], [str(self.other_group.pk)])
+
+    def test_following_the_redirect_shows_every_available_group(self):
+        admin = self.old(self.admin, follow=True)
+        teacher = self.old(self.teacher_user, follow=True)
+
+        self.assertEqual(
+            [g.group_name for g in admin.context["chosen"]], ["А-01", "Б-02"]
+        )
+        self.assertEqual(
+            [g.group_name for g in teacher.context["chosen"]], ["А-01"]
+        )
+        self.assertTrue(admin.context["averages_mode"])
+
+    def test_no_separate_general_page_is_left(self):
+        response = self.journal(self.admin)
+
+        self.assertNotContains(response, "Общий журнал")
+        self.assertTemplateNotUsed(response, "diary/journal_general.html")
+
+
+class JournalAllGroupsTests(JournalBase):
+    """Итоги по группам (то, что раньше показывал общий журнал)."""
+
+    def page(self, user, params=None, today=LESSON):
+        params = {"f": "1", "week": "1", "date": "2026-10-19",
+                  "group": "all", **(params or {})}
+
+        return self.journal(user, params, today)
+
+    def stats(self, response):
+        return {
+            item["group"].group_name: item
+            for item in response.context["group_stats"]
+        }
+
+    def test_all_available_groups(self):
         admin = self.stats(self.page(self.admin))
         teacher = self.stats(self.page(self.teacher_user))
 
@@ -2427,37 +3364,33 @@ class GeneralJournalTests(JournalBase):
              stats["Б-02"]["scores"], stats["Б-02"]["average"]),
             (1, 0, 0, "—"),
         )
-        self.assertEqual(
-            response.context["totals"],
-            {"students": 4, "scores": 2, "average": "70,0"},
-        )
-        self.assertContains(response, "Всего")
+        self.assertEqual(response.context["students_count"], 4)
+        self.assertEqual(response.context["scores_count"], 2)
+        self.assertEqual(response.context["average"], "70,0")
 
     def test_group_without_lessons_still_counts_students(self):
-        response = self.page(self.admin, {"f": "1", "week": "1",
-                                          "date": "2026-11-02"})
+        Day.objects.filter(group=self.group).delete()
+        response = self.page(self.admin, {"date": "2026-11-02"})
 
         self.assertEqual(self.stats(response)["А-01"]["students"], 3)
         self.assertEqual(self.stats(response)["А-01"]["lessons"], 0)
 
     def test_explicit_group_narrows_the_list(self):
-        response = self.page(
-            self.admin, self.week_params(self.other_group)
-        )
+        response = self.journal(self.admin, self.week_params(self.other_group))
 
         self.assertEqual(list(self.stats(response)), ["Б-02"])
 
-    def test_subjects_are_offered_only_for_chosen_groups(self):
+    def test_subjects_are_offered_whatever_the_groups(self):
         self.add_lesson(self.teacher, "Физика")
 
         none = self.page(self.admin)
-        some = self.page(self.admin, self.week_params(subject="Физика"))
+        some = self.journal(self.admin, self.week_params(subject="Физика"))
 
-        self.assertEqual(none.context["subject_options"], [])
-        self.assertNotContains(none, 'name="subject"')
-        self.assertEqual(
-            some.context["subject_options"], ["Математика", "Физика"]
-        )
+        for response in (none, some):
+            self.assertEqual(
+                response.context["subject_options"], ["Математика", "Физика"]
+            )
+
         self.assertEqual(self.stats(some)["А-01"]["lessons"], 1)
 
     def test_teacher_stats_cover_only_own_subjects(self):
@@ -2484,58 +3417,21 @@ class GeneralJournalTests(JournalBase):
     def test_semester_period(self):
         self.semester()
 
-        response = self.page(self.admin, {"f": "1", "semester": "1"})
+        response = self.journal(
+            self.admin, {"f": "1", "semester": "1", "group": "all"}
+        )
 
         self.assertFalse(response.context["week_mode"])
         self.assertEqual(self.stats(response)["А-01"]["lessons"], 7)
 
-    def test_group_row_opens_its_journal_for_the_same_period(self):
-        self.semester()
-        response = self.page(self.admin, {"f": "1", "semester": "1"})
-        url = self.stats(response)["А-01"]["url"]
-
-        self.assertTrue(url.startswith(reverse("diary_journal") + "?"))
-        self.assertIn(f"group={self.group.pk}", url)
-        self.assertIn("semester=1", url)
-        self.assertNotIn(f"group={self.other_group.pk}", url)
-
-        opened = self.journal(self.admin, dict(
-            part.split("=") for part in url.split("?")[1].split("&")
-        ))
-        self.assertEqual(len(opened.context["columns"]), 7)
-
-    def test_week_navigation_stays_on_the_general_page(self):
-        response = self.page(self.admin)
-
-        self.assertTrue(
-            response.context["next_url"].startswith(
-                reverse("diary_journal_general")
-            )
-        )
-
-    def test_buttons_connect_the_pages(self):
-        general = self.page(self.admin)
-        detail = self.journal(self.admin)
-        home_link = reverse("diary_journal_general")
-
-        self.assertContains(general, f'href="{reverse("diary_journal")}"')
-        self.assertContains(detail, f'href="{home_link}"')
-
+    def test_links_to_the_journal_do_not_mention_the_general_one(self):
         self.client.force_login(self.teacher_user)
 
         with today_is(LESSON):
-            self.assertContains(
-                self.client.get(reverse("diary_home")), f'href="{home_link}"'
-            )
+            home = self.client.get(reverse("diary_home"))
 
-    def test_student_still_gets_only_his_diary(self):
-        for name in ("diary_journal", "diary_journal_general"):
-            self.client.force_login(self.anna)
-            self.assertEqual(self.client.get(reverse(name)).status_code, 403)
-
-        self.assertTemplateUsed(
-            self.client.get(reverse("diary_home")), "diary/student.html"
-        )
+        self.assertContains(home, reverse("diary_journal"))
+        self.assertContains(home, "Все группы")
 
     def test_teacher_without_groups_gets_a_hint(self):
         nobody, _ = make_teacher_user("Сидоров С. С.", "sidorov@gmail.com")
@@ -2548,15 +3444,17 @@ class GeneralJournalTests(JournalBase):
         self.semester()
 
         self.client.force_login(self.admin)
+        params = {"f": "1", "group": "all"}
 
         with today_is(AFTER):
-            self.client.get(reverse("diary_journal_general"), {"f": "1"})
+            self.client.get(reverse("diary_journal"), params)
 
             with CaptureQueriesContext(connection) as few:
-                self.client.get(reverse("diary_journal_general"), {"f": "1"})
+                self.client.get(reverse("diary_journal"), params)
 
         for number in range(5):
             group = Group.objects.create(
+                group_tag=self.faculty,
                 group_name=f"В-0{number}", group_course=self.group.group_course,
                 shift=self.group.shift,
             )
@@ -2566,9 +3464,9 @@ class GeneralJournalTests(JournalBase):
 
         with today_is(AFTER):
             with CaptureQueriesContext(connection) as many:
-                self.client.get(reverse("diary_journal_general"), {"f": "1"})
+                self.client.get(reverse("diary_journal"), params)
 
-        self.assertLess(len(many), 30)
+        self.assertLess(len(many), 40)
         self.assertEqual(len(many), len(few))
 
 
@@ -2580,8 +3478,8 @@ class GroupListDesignTests(LessonBase):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
-        cls.tag_a = GroupTag.objects.create(tag_name="Программирование")
-        cls.tag_b = GroupTag.objects.create(tag_name="Дизайн")
+        cls.tag_a = GroupTag.objects.create(code=tag_code("Программирование"), tag_name="Программирование")
+        cls.tag_b = GroupTag.objects.create(code=tag_code("Дизайн"), tag_name="Дизайн")
         cls.group.group_tag = cls.tag_a
         cls.group.save()
         other = Group.objects.get(group_name="Б-02")
@@ -2667,6 +3565,7 @@ class GroupListDesignTests(LessonBase):
 
     def test_untagged_group_is_hidden_by_a_tag_filter(self):
         Group.objects.create(
+            group_tag=self.faculty,
             group_name="В-03", group_course=self.group.group_course,
             shift=self.group.shift,
         )

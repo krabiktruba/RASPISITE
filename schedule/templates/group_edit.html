@@ -11,6 +11,7 @@
         </div>
 
         <div class="page-head-actions">
+            {% include "edit_modes.html" with mode="schedule" %}
             <a class="date-nav-link"
                href="{% url 'group_schedule' group_id=group.group_id %}">
                 ← К расписанию
@@ -29,6 +30,73 @@
         </div>
     {% endif %}
 
+    <section class="users-card person-card version-panel">
+        <h2 class="version-title">Версии расписания</h2>
+
+        <p class="users-hint">
+            Расписание группы можно разбить на версии «с даты по дату»:
+            например, до практики и после неё. Вне сроков версий пар у
+            группы нет.
+            {% if version_legacy %}Сейчас срок не задан: расписание
+            действует всегда.{% endif %}
+        </p>
+
+        <div class="version-chips">
+            {% for chip in version_chips %}
+                <a class="version-chip{% if chip.selected %} is-current{% endif %}"
+                   href="{{ chip.url }}">
+                    {{ chip.label }}
+                    <span class="version-count">{{ chip.count }}</span>
+                    {% if chip.now %}<span class="version-now">сейчас</span>{% endif %}
+                </a>
+            {% empty %}
+                <span class="users-hint">Версий пока нет: заполни ячейки и сохрани.</span>
+            {% endfor %}
+        </div>
+
+        {% if version_chips %}
+            <details class="version-tools">
+                <summary>Изменить срок, добавить или удалить версию</summary>
+
+                <form method="post" class="version-form"
+                      action="{% url 'group_versions' group_id=group.group_id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="from" value="{{ version_start_iso }}">
+                    <input type="hidden" name="action" value="range">
+                    <strong>Срок этой версии:</strong>
+                    <label>с <input type="date" name="start" value="{{ version_start_value }}"></label>
+                    <label>по <input type="date" name="end" value="{{ version_end_value }}"></label>
+                    <button type="submit" class="date-nav-link">Сохранить срок</button>
+                    <span class="users-hint">Пусто — без начала / без конца.</span>
+                </form>
+
+                <form method="post" class="version-form"
+                      action="{% url 'group_versions' group_id=group.group_id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="from" value="{{ version_start_iso }}">
+                    <input type="hidden" name="action" value="create">
+                    <strong>Новая версия — копия этой:</strong>
+                    <label>с <input type="date" name="start" value="{{ version_next_start }}" required></label>
+                    <label>на <input type="number" name="weeks" min="1" max="60" placeholder="недель"> нед.</label>
+                    <label>или по <input type="date" name="end"></label>
+                    <button type="submit" class="date-nav-link">Создать</button>
+                    <span class="users-hint">Если недель и даты нет, версия идёт до следующей или без конца. Версия, в которую попадёт дата начала, закончится накануне.</span>
+                </form>
+
+                {% if version_count > 1 %}
+                    <form method="post" class="version-form"
+                          action="{% url 'group_versions' group_id=group.group_id %}"
+                          onsubmit="return confirm('Удалить версию {{ version_label }} вместе со всеми её ячейками?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="from" value="{{ version_start_iso }}">
+                        <input type="hidden" name="action" value="delete">
+                        <button type="submit" class="date-nav-link version-delete">Удалить версию «{{ version_label }}»</button>
+                    </form>
+                {% endif %}
+            </details>
+        {% endif %}
+    </section>
+
     {% if not pair_options %}
         <p class="day-off">
             К этой группе пока не привязано ни одной пары. В «Кузне»
@@ -38,7 +106,7 @@
     {% else %}
 
         <form method="post"
-              action="{% url 'group_edit' group_id=group.group_id %}">
+              action="{% url 'group_edit' group_id=group.group_id %}?from={{ version_start_iso }}">
             {% csrf_token %}
 
             <p class="users-hint edit-hint">

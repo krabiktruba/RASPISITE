@@ -23,9 +23,13 @@ from django.contrib.auth import get_user_model
 from schedule.access import full_name
 from schedule.models import Pair, Teacher
 
+from .grade_types import default_type
 from .models import (
+    CREDIT_KINDS,
     FIRST_PAIR_NUMBER,
     LAST_PAIR_NUMBER,
+    MARK_SCORE,
+    GradeType,
     Mark,
 )
 
@@ -80,7 +84,7 @@ def _parse_date(raw, error):
 def import_row(line, data, report, state, helpers):
     """Загружает одну строку. helpers — функции из schedule.csv_io."""
     clean, error = helpers["clean"], helpers["RowError"]
-    from .views import parse_mark
+    from .views import check_grading, parse_mark
 
     login = clean(data["Студент (логин)"])
 
@@ -127,9 +131,16 @@ def import_row(line, data, report, state, helpers):
         raise error("столбец «Оценка» пуст")
 
     try:
-        kind, score = parse_mark(raw_mark)
+        parsed = parse_mark(raw_mark)
     except ValueError as exc:
-        raise error(f"«Оценка»: «{raw_mark}» — {exc}")
+        raise error(f"«Оценка»: «{raw_mark}» — {exc}") from None
+
+    wrong = check_grading(parsed, pair.grading)
+
+    if wrong:
+        raise error(f"«Оценка»: «{raw_mark}» — {wrong}")
+
+    kind, score = parsed
 
     teacher = None
     giver = clean(data["Поставил"])
@@ -153,10 +164,23 @@ def import_row(line, data, report, state, helpers):
         student=student, pair=pair, lesson_date=day, pair_number=number
     ).first()
 
+    # CSV типа оценки не несёт: новая оценка баллами — «обычная», «З» и «НЗ» —
+    # «Зачёт», а у уже стоящей баллами остаётся её тип
+    if "regular" not in state:
+        state["regular"] = default_type()
+        state["credit"] = GradeType.objects.filter(code="credit").first()
+
+    if kind == MARK_SCORE:
+        grade_type = state["regular"]
+    elif kind in CREDIT_KINDS:
+        grade_type = state["credit"]
+    else:
+        grade_type = None
+
     if mark is None:
         Mark.objects.create(
             student=student, pair=pair, lesson_date=day, pair_number=number,
-            kind=kind, score=score, teacher=teacher,
+            kind=kind, score=score, teacher=teacher, grade_type=grade_type,
         )
         report["created"] += 1
         return
@@ -168,5 +192,9 @@ def import_row(line, data, report, state, helpers):
         return
 
     mark.kind, mark.score, mark.teacher = kind, score, teacher
+
+    if kind != MARK_SCORE or mark.grade_type_id is None:
+        mark.grade_type = grade_type
+
     mark.save()
     report["updated"] += 1

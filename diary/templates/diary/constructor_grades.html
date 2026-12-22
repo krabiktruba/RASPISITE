@@ -1,0 +1,187 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="constructor-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Конструктор</p>
+            <h1>ОЦЕНКИ</h1>
+        </div>
+        <div class="page-head-actions">
+            {% include "diary/constructor_tabs.html" %}
+        </div>
+    </header>
+
+    <section class="users-card grade-formula-card" aria-labelledby="formula-title">
+        <h2 id="formula-title">Как считается итоговая</h2>
+        <p class="users-hint">
+            Вес — доля типа в итоговой оценке, в процентах. Оценки одного типа
+            сначала усредняются, потом среднее умножается на долю типа: так
+            много обычных оценок вместе весят, скажем, 20%, а единственный
+            экзамен — 50%.
+        </p>
+        <p class="users-hint">
+            Если по какому-то типу оценок ещё нет (экзамен не сдавали), доли
+            остальных пересчитываются до 100%: в итоговой это видно по
+            звёздочке и подсказке «Нет оценок по типам». Оценки типов с весом
+            0% (например, курсовой) в среднюю не входят. Результат
+            округляется «от .5 вверх»: 3,5 → 4. Зачётные предметы не считаются
+            по процентам: там ставят «З» или «НЗ» (тип предмета задаётся в
+            Кузне, в форме пары).
+        </p>
+
+        {% if formula.parts %}
+            <div class="grade-bar" role="img"
+                 aria-label="Доли типов: {{ formula.text }}">
+                {% for part in formula.parts %}
+                    <span class="grade-bar-part{% if part.hidden %} is-hidden{% endif %}"
+                          style="{{ part.style }}; flex-grow: {{ part.weight }}"
+                          title="{{ part.name }}: {{ part.weight }}%">{{ part.weight }}%</span>
+                {% endfor %}
+            </div>
+            <ul class="grade-legend">
+                {% for part in formula.parts %}
+                    <li style="{{ part.style }}">
+                        <span class="grade-dot" aria-hidden="true"></span>
+                        {{ part.name }} — {{ part.weight }}%{% if part.hidden %} (скрыт){% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+            <p class="grade-sum{% if not formula.ok %} is-bad{% endif %}">
+                Сумма долей: {{ formula.total }}%.
+                {% if formula.ok %}Всё сходится.{% else %}Должно быть 100%: поправьте веса ниже.{% endif %}
+            </p>
+        {% else %}
+            <p class="users-hint">Ни у одного типа нет веса.</p>
+        {% endif %}
+    </section>
+
+    <section class="users-card grade-types-card" aria-labelledby="types-title">
+        <h2 id="types-title">Типы оценок</h2>
+        <p class="users-hint">
+            Цвет рисует метку под датой в дневнике; при наведении видно название
+            и описание. Яркость цвета сайт подбирает сам. Тип с оценками не
+            удаляют, а скрывают: старые оценки остаются, новые с ним не ставятся.
+        </p>
+
+        <ul class="grade-types">
+            {% for row in rows %}
+                <li class="grade-type{% if row.type.is_hidden %} is-hidden{% endif %}" style="{{ row.style }}">
+                    <form class="grade-type-form" method="post" autocomplete="off"
+                          action="{% url 'constructor_grades' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="type_id" value="{{ row.type.pk }}">
+
+                        <div class="grade-field grade-field-color">
+                            <label for="color-{{ row.type.pk }}">Цвет</label>
+                            <input id="color-{{ row.type.pk }}" type="color" name="color"
+                                   value="{% if row.form %}{{ row.form.values.color }}{% else %}{{ row.type.color }}{% endif %}">
+                        </div>
+
+                        <div class="grade-field grade-field-name">
+                            <label for="name-{{ row.type.pk }}">Название</label>
+                            <input id="name-{{ row.type.pk }}" type="text" name="name" maxlength="60" required
+                                   value="{% if row.form %}{{ row.form.values.name }}{% else %}{{ row.type.name }}{% endif %}"
+                                   class="{% if row.form.errors.name %}is-invalid{% endif %}">
+                            {% if row.form.errors.name %}<p class="grade-error">{{ row.form.errors.name }}</p>{% endif %}
+                        </div>
+
+                        <div class="grade-field grade-field-weight">
+                            <label for="weight-{{ row.type.pk }}">Вес, %</label>
+                            {% if row.weighted %}
+                                <input id="weight-{{ row.type.pk }}" type="number" name="weight"
+                                       min="0" max="100" step="1" inputmode="numeric"
+                                       value="{% if row.form %}{{ row.form.values.weight }}{% else %}{{ row.type.weight }}{% endif %}"
+                                       class="{% if row.form.errors.weight %}is-invalid{% endif %}">
+                                {% if row.form.errors.weight %}<p class="grade-error">{{ row.form.errors.weight }}</p>{% endif %}
+                            {% else %}
+                                <span class="grade-weight-none" title="{{ row.behavior_note }}">—</span>
+                            {% endif %}
+                        </div>
+
+                        <div class="grade-field grade-field-text">
+                            <label for="text-{{ row.type.pk }}">Описание</label>
+                            <input id="text-{{ row.type.pk }}" type="text" name="description" maxlength="200"
+                                   value="{% if row.form %}{{ row.form.values.description }}{% else %}{{ row.type.description }}{% endif %}"
+                                   class="{% if row.form.errors.description %}is-invalid{% endif %}">
+                            {% if row.form.errors.description %}<p class="grade-error">{{ row.form.errors.description }}</p>{% endif %}
+                        </div>
+
+                        <div class="grade-actions">
+                            <button class="user-filter-button" type="submit"
+                                    name="action" value="save">Сохранить</button>
+                        </div>
+                    </form>
+
+                    <div class="grade-type-meta">
+                        <span class="grade-swatch" aria-hidden="true"></span>
+                        {% if row.type.is_hidden %}<span class="grade-flag">скрыт</span>{% endif %}
+                        {% if row.behavior_note %}<span class="grade-flag">{{ row.behavior_note }}</span>{% endif %}
+                        {% if row.type.is_system %}<span class="grade-flag">стартовый</span>{% endif %}
+                        <span class="grade-count">Оценок: {{ row.marks }}</span>
+
+                        <form method="post" action="{% url 'constructor_grades' %}" class="grade-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="type_id" value="{{ row.type.pk }}">
+                            {% if row.type.is_hidden or row.can_hide %}
+                                <button class="grade-link" type="submit" name="action" value="toggle">
+                                    {% if row.type.is_hidden %}Показать{% else %}Скрыть{% endif %}
+                                </button>
+                            {% endif %}
+                            {% if row.can_delete %}
+                                <button class="grade-link is-danger" type="submit" name="action" value="delete">Удалить</button>
+                            {% endif %}
+                        </form>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <section class="users-card grade-add-card" aria-labelledby="add-title">
+        <h2 id="add-title">Новый тип</h2>
+        <form class="grade-type-form" method="post" autocomplete="off"
+              action="{% url 'constructor_grades' %}">
+            {% csrf_token %}
+
+            <div class="grade-field grade-field-color">
+                <label for="color-new">Цвет</label>
+                <input id="color-new" type="color" name="color"
+                       value="{% if add_form %}{{ add_form.values.color }}{% else %}#3b9be0{% endif %}">
+            </div>
+
+            <div class="grade-field grade-field-name">
+                <label for="name-new">Название</label>
+                <input id="name-new" type="text" name="name" maxlength="60" required
+                       value="{% if add_form %}{{ add_form.values.name }}{% endif %}"
+                       class="{% if add_form.errors.name %}is-invalid{% endif %}">
+                {% if add_form.errors.name %}<p class="grade-error">{{ add_form.errors.name }}</p>{% endif %}
+            </div>
+
+            <div class="grade-field grade-field-weight">
+                <label for="weight-new">Вес, %</label>
+                <input id="weight-new" type="number" name="weight" min="0" max="100" step="1"
+                       inputmode="numeric"
+                       value="{% if add_form %}{{ add_form.values.weight }}{% else %}0{% endif %}"
+                       class="{% if add_form.errors.weight %}is-invalid{% endif %}">
+                {% if add_form.errors.weight %}<p class="grade-error">{{ add_form.errors.weight }}</p>{% endif %}
+            </div>
+
+            <div class="grade-field grade-field-text">
+                <label for="text-new">Описание</label>
+                <input id="text-new" type="text" name="description" maxlength="200"
+                       value="{% if add_form %}{{ add_form.values.description }}{% endif %}"
+                       class="{% if add_form.errors.description %}is-invalid{% endif %}">
+                {% if add_form.errors.description %}<p class="grade-error">{{ add_form.errors.description }}</p>{% endif %}
+            </div>
+
+            <div class="grade-actions">
+                <button class="user-filter-button" type="submit"
+                        name="action" value="add">Добавить</button>
+            </div>
+        </form>
+    </section>
+
+</div>
+{% endblock %}

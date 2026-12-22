@@ -1,0 +1,95 @@
+{% extends "main.html" %}
+{% load static %}
+
+{% block scripts %}{{ block.super }}{% if can_write %}<script src="{% static 'practice_editor.js' %}" defer></script>{% endif %}{% endblock %}
+
+{% block content %}
+<div class="daily-page" id="practice-report-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{{ practice.group.group_name }} · {{ practice.name }} · {{ report_label }}</p>
+            <h1>ОТЧЁТ: {{ student_name|upper }}</h1>
+        </div>
+        <div class="page-head-actions">
+            {% if report_state != "none" %}
+                <a class="date-nav-link" href="{{ docx_url }}">Скачать Word (с дневником)</a>
+            {% endif %}
+            <a class="date-nav-link" href="{{ work_url }}">← Дневник и оценка</a>
+        </div>
+    </header>
+
+    {% if can_write %}
+        <form method="post" id="report-form" class="practice-report-form">
+            {% csrf_token %}
+            <input type="hidden" name="body" id="report-body">
+
+            <div class="rte" id="rte"
+                 data-upload-url="{{ upload_url }}"
+                 data-draft-key="{{ draft_key }}"
+                 data-edited="{{ edited|date:'c' }}"
+                 data-saved="{% if saved %}1{% endif %}"
+                 data-image-mb="{{ image_limit_mb }}">
+                <div class="rte-toolbar" role="toolbar" aria-label="Форматирование">
+                    <select data-block aria-label="Стиль абзаца">
+                        <option value="p">Обычный текст</option>
+                        <option value="h1">Заголовок 1</option>
+                        <option value="h2">Заголовок 2</option>
+                        <option value="h3">Заголовок 3</option>
+                        <option value="h4">Заголовок 4</option>
+                    </select>
+                    <button type="button" data-cmd="bold" title="Жирный (Ctrl+B)"><b>Ж</b></button>
+                    <button type="button" data-cmd="italic" title="Курсив (Ctrl+I)"><i>К</i></button>
+                    <button type="button" data-cmd="underline" title="Подчёркнутый (Ctrl+U)"><u>Ч</u></button>
+                    <button type="button" data-cmd="strikeThrough" title="Зачёркнутый"><s>З</s></button>
+                    <button type="button" data-cmd="superscript" title="Верхний индекс">x²</button>
+                    <button type="button" data-cmd="subscript" title="Нижний индекс">x₂</button>
+                    <span class="rte-sep"></span>
+                    <button type="button" data-cmd="justifyLeft" title="По левому краю">⇤</button>
+                    <button type="button" data-cmd="justifyCenter" title="По центру">↔</button>
+                    <button type="button" data-cmd="justifyRight" title="По правому краю">⇥</button>
+                    <button type="button" data-cmd="justifyFull" title="По ширине">☰</button>
+                    <button type="button" data-cmd="indentFirst" title="Красная строка">¶→</button>
+                    <span class="rte-sep"></span>
+                    <button type="button" data-cmd="insertUnorderedList" title="Маркированный список">• список</button>
+                    <button type="button" data-cmd="insertOrderedList" title="Нумерованный список">1. список</button>
+                    <span class="rte-sep"></span>
+                    <button type="button" data-cmd="link" title="Ссылка">Ссылка</button>
+                    <button type="button" data-cmd="image" title="Вставить картинку">Картинка</button>
+                    <input type="file" id="rte-file" accept="image/png,image/jpeg,image/gif" multiple hidden>
+                    <button type="button" data-cmd="table" title="Вставить таблицу">Таблица</button>
+                    <button type="button" data-cmd="rowAdd" title="Добавить строку под текущей">+ строка</button>
+                    <button type="button" data-cmd="colAdd" title="Добавить столбец справа">+ столбец</button>
+                    <button type="button" data-cmd="rowDel" title="Удалить строку">− строка</button>
+                    <button type="button" data-cmd="colDel" title="Удалить столбец">− столбец</button>
+                    <button type="button" data-cmd="tableDel" title="Удалить таблицу">× таблица</button>
+                    <span class="rte-sep"></span>
+                    <button type="button" data-cmd="insertHorizontalRule" title="Линия">—</button>
+                    <button type="button" data-cmd="removeFormat" title="Убрать форматирование">Ⓧ</button>
+                    <button type="button" data-cmd="undo" title="Отменить">↶</button>
+                    <button type="button" data-cmd="redo" title="Вернуть">↷</button>
+                </div>
+                <p class="practice-draft-note" id="rte-draft" hidden>
+                    <span id="rte-draft-text">На этом устройстве есть несохранённый черновик.</span>
+                    <button type="button" id="rte-draft-restore" class="link-button">Восстановить</button>
+                    <button type="button" id="rte-draft-drop" class="link-button danger-link">Удалить черновик</button>
+                </p>
+                <div class="rte-body report-body" id="rte-body" contenteditable="true" spellcheck="true" lang="ru" role="textbox" aria-multiline="true" aria-label="Текст отчёта">{{ body|safe }}</div>
+                <p class="rte-status" id="rte-status" role="status"></p>
+            </div>
+            <noscript><p class="users-hint">Для редактора нужен JavaScript.</p></noscript>
+            <p class="users-hint">Текст можно вставлять из Word (Ctrl+V): структура, списки, таблицы и картинки сохраняются, шрифты и цвета — нет. Картинки до {{ image_limit_mb }} МБ, форматы PNG, JPEG и GIF. Черновик сохраняется на этом устройстве, пока не нажмёшь «Сохранить».</p>
+            <div class="hours-actions">
+                <button type="submit" name="action" value="save" class="date-nav-link edit-link">Сохранить</button>
+                <button type="submit" name="action" value="submit" class="date-nav-link">Сохранить и сдать руководителю</button>
+            </div>
+        </form>
+    {% else %}
+        {% if body %}
+            <div class="report-body report-sheet">{{ body|safe }}</div>
+        {% else %}
+            <p class="users-hint">Студент ещё не написал отчёт.</p>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

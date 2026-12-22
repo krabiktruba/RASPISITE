@@ -1,0 +1,63 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="practice-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Предприятия и руководители</p>
+            <h1>ПРАКТИКА</h1>
+        </div>
+        <div class="page-head-actions">
+            {% if is_admin %}
+                <a class="date-nav-link edit-link" href="{% url 'practice_new' %}">Новая практика</a>
+                <a class="date-nav-link" href="{% url 'practice_companies' %}">Предприятия</a>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if not total %}
+        <p class="users-hint">
+            {% if is_admin %}
+                Практик пока нет. Создай практику группы, затем впиши предприятие каждому студенту.
+            {% else %}
+                У вас пока нет практики.
+            {% endif %}
+        </p>
+    {% endif %}
+
+    {% for section in sections %}
+        {% if section.items %}
+            <section class="users-card practice-section" aria-labelledby="practice-{{ section.key }}">
+                <h2 id="practice-{{ section.key }}">{{ section.label }}</h2>
+                <div class="table-scroll">
+                <table class="exam-table practice-table">
+                    <thead>
+                        <tr>
+                            <th>Практика</th>
+                            <th>Группа</th>
+                            <th>Даты</th>
+                            <th>Руководитель</th>
+                            {% if is_admin %}<th>Предприятия</th>{% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in section.items %}
+                            <tr>
+                                <td><a href="{{ item.url }}">{{ item.practice.name }}</a></td>
+                                <td>{{ item.practice.group.group_name }}</td>
+                                <td>{{ item.practice.start_date|date:"d.m.Y" }} — {{ item.practice.end_date|date:"d.m.Y" }}</td>
+                                <td>{{ item.practice.supervisor.teacher_name|default:"—" }}</td>
+                                {% if is_admin %}
+                                    <td>{{ item.filled }} из {{ item.students }}</td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+            </section>
+        {% endif %}
+    {% endfor %}
+</div>
+{% endblock %}

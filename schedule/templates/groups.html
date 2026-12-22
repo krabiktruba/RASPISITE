@@ -1,5 +1,5 @@
 {% extends "main.html" %}
-{% load people %}
+{% load people modelinks %}
 
 {% block content %}
 <div class="daily-page">
@@ -50,7 +50,7 @@
     {% if duty %}
         <p class="duty-line">
             <strong>Дежурные:</strong>
-            {% for entry in duty %}{{ entry.shift_id }} смена — {% for teacher in entry.teachers %}{{ teacher.teacher_name|person }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if not forloop.last %}; {% endif %}{% endfor %}
+            {% for entry in duty %}{{ entry.shift_id }} смена — {% for teacher in entry.teachers %}{% include "teacher_link.html" with teacher_id=teacher.pk name=teacher.teacher_name date_iso=selected_date_iso %}{% if not forloop.last %}, {% endif %}{% endfor %}{% if not forloop.last %}; {% endif %}{% endfor %}
         </p>
     {% endif %}
 
@@ -73,7 +73,7 @@
 
                     <header class="day-title teacher-day-title">
                         <span class="group-name">
-                            {{ item.group.group_name }}
+                            {% include "group_link.html" with group_id=item.group.group_id name=item.group.group_name date_iso=selected_date_iso %}
                             {% include "tag_chip.html" with tag=item.group.group_tag %}
                         </span>
 
@@ -96,17 +96,29 @@
                     <p class="group-curator">
                         Куратор:
                         {% if item.group.group_curator %}
-                            <span class="group-curator-name"><a href="{% url 'teacher_card' teacher_id=item.group.group_curator.pk %}">{{ item.group.group_curator.teacher_name|person }}</a></span>
+                            <span class="group-curator-name">{% include "teacher_link.html" with teacher_id=item.group.group_curator.pk name=item.group.group_curator.teacher_name date_iso=selected_date_iso %}</span>
                         {% else %}
                             <span class="group-curator-none">не назначен</span>
                         {% endif %}
                     </p>
 
-                    <div class="pairs">
+                    {% include "period_plates.html" with plates=item.plates %}
+
+                    {% if item.cancelled %}<p class="day-cancelled">День отменён</p>{% endif %}
+                    {% if item.free_saturday %}<p class="day-free">Выходной</p>{% endif %}
+                    {% if item.working_saturday %}<p class="day-working-line">Рабочая суббота</p>{% endif %}
+
+                    {% if item.exam_plates %}
+                        <div class="exam-day-plates">
+                            {% include "exam_plates.html" with plates=item.exam_plates %}
+                        </div>
+                    {% endif %}
+
+                    <div class="pairs{% if item.veil %} is-veiled{% endif %}{% if item.free_saturday %} is-free{% endif %}"{% if item.veil %} data-veil="{{ item.veil.label }}" style="{{ item.veil.style }}"{% endif %}>
                         {% for pair in item.pairs %}
                             {% with lesson=pair.lesson %}
                             {% if pair.halves %}
-                            <div class="pair pair-split">
+                            <div class="pair pair-split pair-rooms">
                                 <div class="pair-number">{{ pair.number }}</div>
 
                                 <div class="pair-time">
@@ -117,33 +129,10 @@
                                     {% endif %}
                                 </div>
 
-                                <div class="pair-halves">
-                                    {% for half in pair.halves %}
-                                        <div class="pair-half{% if half.current %} is-current-week{% endif %}{% if half.current and half.lesson.status %} is-{{ half.lesson.status }}{% endif %}">
-                                            <span class="week-tag{% if half.current %} is-current{% endif %}"{% if half.current %} title="Идёт на этой неделе"{% endif %}>{{ half.label }}</span>
-                                            <div class="pair-name{% if half.lesson.description %} has-description{% endif %}"{% if half.lesson.description %} title="{{ half.lesson.description }}"{% endif %}>
-                                                {% if half.lesson %}
-                                                    {{ half.lesson.subject }}
-                                                    {% if half.lesson.status_label %}
-                                                        <span class="status-badge status-{{ half.lesson.status }}">{{ half.lesson.status_label }}</span>
-                                                    {% endif %}
-                                                {% else %}
-                                                    <span class="pair-window">окно</span>
-                                                {% endif %}
-                                            </div>
-                                            {% if half.lesson %}
-                                                <div class="pair-teacher">
-                                                    {{ half.lesson.teacher|person }}
-                                                    {% if half.lesson.room %}<span class="pair-room">{{ half.lesson.room|room_label }}</span>{% endif %}
-                                                    {% if half.lesson.note %}<span class="pair-note">{{ half.lesson.note }}</span>{% endif %}
-                                                </div>
-                                            {% endif %}
-                                        </div>
-                                    {% endfor %}
-                                </div>
+                                {% include "pair_halves.html" %}
                             </div>
                             {% else %}
-                            <div class="pair{% if lesson.status %} is-{{ lesson.status }}{% endif %}">
+                            <div class="pair pair-rooms{% if lesson.status %} is-{{ lesson.status }}{% endif %}">
                                 <div class="pair-number">
                                     {{ pair.number }}
                                 </div>
@@ -159,9 +148,6 @@
                                 <div class="pair-name{% if lesson.description %} has-description{% endif %}"{% if lesson.description %} title="{{ lesson.description }}"{% endif %}>
                                     {% if lesson %}
                                         {{ lesson.subject }}
-                                        {% if lesson.status_label %}
-                                            <span class="status-badge status-{{ lesson.status }}">{{ lesson.status_label }}</span>
-                                        {% endif %}
                                     {% else %}
                                         &nbsp;
                                     {% endif %}
@@ -169,8 +155,7 @@
 
                                 <div class="pair-teacher">
                                     {% if lesson %}
-                                        {{ lesson.teacher|person }}
-                                        {% if lesson.room %}<span class="pair-room">{{ lesson.room|room_label }}</span>{% endif %}
+                                        {% include "teacher_link.html" with teacher_id=lesson.teacher_id name=lesson.teacher date_iso=selected_date_iso %}
                                         {% if lesson.note %}
                                             <span class="pair-note">{{ lesson.note }}</span>
                                         {% endif %}
@@ -178,17 +163,27 @@
                                         &nbsp;
                                     {% endif %}
                                 </div>
+
+                                <div class="pair-room-cell">
+                                    {% if lesson.room %}<span class="pair-room">{{ lesson.room|room_label }}</span>{% endif %}
+                                </div>
                             </div>
                             {% endif %}
                             {% endwith %}
                         {% endfor %}
                     </div>
 
+                    {% if item.is_saturday %}
+                        {% include "saturday_notes.html" with memos=item.memos readonly=True %}
+                    {% endif %}
+
                 </article>
             {% empty %}
                 <p>Группы пока не созданы.</p>
             {% endfor %}
         </section>
+
+        {% include "pair_legend.html" %}
 
         {% if page_obj.has_other_pages %}
             <nav class="pagination" aria-label="Страницы списка групп">

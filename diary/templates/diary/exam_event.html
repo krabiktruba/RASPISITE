@@ -1,0 +1,147 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="exam-event-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">{{ event.group.group_name }} · {{ event.date|date:"d.m.Y" }}</p>
+            <h1>{{ event.kind_label|upper }}</h1>
+        </div>
+        <div class="page-head-actions">
+            {% if not no_marks %}<a class="date-nav-link" href="{% url 'exam_sheet_xlsx' event.pk %}">Ведомость (Excel)</a>{% endif %}
+            {% if not no_marks %}<a class="date-nav-link" href="{% url 'exam_sheet_pdf' event.pk %}">Ведомость (PDF)</a>{% endif %}
+            <button type="button" class="date-nav-link" data-print>Печать</button>
+            {% if is_admin %}<a class="date-nav-link" href="{{ back_url }}">К событиям группы</a>{% endif %}
+        </div>
+    </header>
+
+    <section class="users-card exam-event-card">
+        {% include "exam_plates.html" with plates=plate_list no_link=True %}
+    </section>
+
+    {% if no_marks %}
+        <p class="users-hint">У консультации нет допуска и оценок.</p>
+    {% else %}
+
+    {% if future %}
+        <p class="users-hint exam-warn">Событие ещё не наступило: оценки можно будет поставить с {{ event.date|date:"d.m.Y" }}. Допуск можно смотреть и менять уже сейчас.</p>
+    {% endif %}
+
+    {% if is_retake %}
+        <p class="users-hint">Пересдача — одна попытка, для отдельных студентов. В итоге берётся лучший результат: экзамена или пересдачи.</p>
+    {% elif needs_admission %}
+        <p class="users-hint">
+            {{ rule_text }}
+            {% if is_admin %}<a href="{% url 'constructor_rules' %}">Правила</a>.{% endif %}
+        </p>
+    {% endif %}
+
+    <form method="post" class="exam-sheet" id="exam-sheet">
+        {% csrf_token %}
+        {# Enter в поле отправляет форму первой кнопкой: пусть это будет «Сохранить оценки», а не «Убрать» #}
+        <button type="submit" name="action" value="grades" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px">Сохранить оценки</button>
+
+        <section class="users-card" aria-labelledby="exam-sheet-title">
+            <h2 id="exam-sheet-title">{% if is_retake %}Список пересдачи{% else %}Ведомость{% endif %}</h2>
+
+            <div class="table-scroll">
+            <table class="exam-table">
+                <thead>
+                    <tr>
+                        <th>Студент</th>
+                        {% if needs_admission %}
+                            <th>Средний</th>
+                            <th>Пропусков</th>
+                            <th>Допуск</th>
+                        {% elif is_retake %}
+                            <th>Причина</th>
+                        {% endif %}
+                        <th>Результат <span class="users-hint">({{ hint }})</span></th>
+                        {% if is_retake and is_admin %}<th></th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr class="{% if needs_admission and not row.admitted %}is-denied{% endif %}">
+                            <td>{{ row.name }}</td>
+                            {% if needs_admission %}
+                                <td>{{ row.average }}</td>
+                                <td>{{ row.absences }}</td>
+                                <td class="exam-admission">
+                                    <span class="exam-admission-state {% if row.admitted %}is-yes{% else %}is-no{% endif %}">{% if row.admitted %}Допущен{% else %}Не допущен{% endif %}</span>
+                                    {% if row.overridden %}<span class="users-hint">вручную</span>{% elif row.reason %}<span class="users-hint">{{ row.reason }}</span>{% endif %}
+                                    {% if is_admin %}
+                                        <select name="adm_{{ row.id }}" aria-label="Допуск: {{ row.name }}">
+                                            <option value="auto"{% if row.override == "auto" %} selected{% endif %}>по правилу</option>
+                                            <option value="yes"{% if row.override == "yes" %} selected{% endif %}>допустить</option>
+                                            <option value="no"{% if row.override == "no" %} selected{% endif %}>не допускать</option>
+                                        </select>
+                                        <input type="text" name="note_{{ row.id }}" value="{{ row.note }}" maxlength="200" placeholder="заметка" aria-label="Заметка: {{ row.name }}">
+                                    {% elif row.note %}
+                                        <span class="users-hint">{{ row.note }}</span>
+                                    {% endif %}
+                                </td>
+                            {% elif is_retake %}
+                                <td>{{ row.note }}</td>
+                            {% endif %}
+                            <td>
+                                {% if row.can_grade %}
+                                    <input type="text" name="res_{{ row.id }}" value="{{ row.text }}" maxlength="4" size="4" class="exam-result" aria-label="Результат: {{ row.name }}" autocomplete="off"{% if future %} disabled{% endif %}>
+                                {% else %}
+                                    <span class="users-hint">—</span>
+                                {% endif %}
+                            </td>
+                            {% if is_retake and is_admin %}
+                                <td><button type="submit" class="date-nav-link" name="remove_student" value="{{ row.id }}" formnovalidate>Убрать</button></td>
+                            {% endif %}
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="users-hint">{% if is_retake %}В списке пока никого.{% else %}В группе нет студентов.{% endif %}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+
+            <div class="hours-actions">
+                {% if rows and not future %}
+                    <button type="submit" name="action" value="grades" class="date-nav-link edit-link">Сохранить оценки</button>
+                {% endif %}
+                {% if is_admin and needs_admission and rows %}
+                    <button type="submit" name="action" value="admission" class="date-nav-link">Сохранить допуск</button>
+                {% endif %}
+            </div>
+        </section>
+    </form>
+
+    {% if is_retake and is_admin %}
+        <section class="users-card" aria-labelledby="exam-candidates-title">
+            <h2 id="exam-candidates-title">Кого поставить на пересдачу</h2>
+
+            {% if candidates %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="retake_add">
+                    <ul class="exam-candidates">
+                        {% for item in candidates %}
+                            <li>
+                                <label>
+                                    <input type="checkbox" name="student" value="{{ item.id }}">
+                                    {{ item.name }} <span class="users-hint">{{ item.reason }}</span>
+                                </label>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <div class="hours-actions">
+                        <button type="submit" class="date-nav-link edit-link">Добавить в список</button>
+                    </div>
+                </form>
+            {% else %}
+                <p class="users-hint">Подходящих студентов нет: на прошлых событиях группы по этому предмету не было низких оценок, неявок и недопусков (или пересдача уже была).</p>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    {% endif %}
+</div>
+{% endblock %}

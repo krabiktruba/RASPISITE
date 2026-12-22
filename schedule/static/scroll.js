@@ -130,7 +130,7 @@
         }
 
         list.classList.add("is-floating");
-        list.setAttribute("title", "Нажмите, чтобы закрыть");
+        list.setAttribute("title", T("Нажмите, чтобы закрыть"));
 
         list.addEventListener("click", function () {
             list.classList.add("is-gone");

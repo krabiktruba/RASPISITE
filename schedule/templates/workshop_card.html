@@ -11,7 +11,7 @@
             <input type="hidden" name="time_mode"
                    value="{{ selected_time_mode }}">
 
-            {{ card.form.as_p }}
+            {% include "workshop_fields.html" with form=card.form key=card.key %}
             {% if card.key == "group_tag" or card.key == "teacher_tag" %}{% include "tag_preview.html" %}{% endif %}
 
             <button class="workshop-button" type="submit"
@@ -80,7 +80,7 @@
 
                 {% else %}
 
-                    {{ card.form.as_p }}
+                    {% include "workshop_fields.html" with form=card.form key=card.key %}
                     {% if card.key == "group_tag" or card.key == "teacher_tag" %}{% include "tag_preview.html" %}{% endif %}
 
                     <button class="workshop-button" type="submit"

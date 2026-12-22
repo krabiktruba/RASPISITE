@@ -1,0 +1,38 @@
+{# Записки субботней карточки. Нужны: memos; по желанию can_write_memo и new_memo_url; readonly скрывает правку #}
+<div class="sat-notes">
+    <div class="sat-notes-head">
+        <strong>Записки</strong>
+        <span class="sat-notes-count">{{ memos|length }}</span>
+        {% if can_write_memo and new_memo_url and not readonly %}
+            <a class="day-head-button" href="{{ new_memo_url }}">+ Записка</a>
+        {% endif %}
+    </div>
+
+    {% if memos %}
+        <ul class="memo-list">
+            {% for item in memos %}
+                <li class="memo{% if item.memo.important %} is-important{% endif %}">
+                    <div class="memo-meta">
+                        <span class="memo-tag is-{{ item.memo.scope }}" title="{{ item.target }}">{{ item.label }}</span>
+                        <span class="memo-target">{{ item.target }}</span>
+                        {% if item.memo.important %}<span class="memo-important">важно</span>{% endif %}
+                        <span class="memo-author">{{ item.author }}</span>
+                    </div>
+                    <p class="memo-text{% if item.memo.bold %} is-bold{% endif %}{% if item.memo.italic %} is-italic{% endif %}"{% if item.style %} style="{{ item.style }}"{% endif %}>{{ item.memo.text }}</p>
+                    {% if item.can_edit and not readonly %}
+                        <div class="memo-actions">
+                            <a href="{% url 'memo_edit' memo_id=item.memo.pk %}{% if back_group %}?group={{ back_group }}{% endif %}">Изменить</a>
+                            <form method="post" action="{% url 'memo_delete' memo_id=item.memo.pk %}">
+                                {% csrf_token %}
+                                {% if back_group %}<input type="hidden" name="back" value="{{ back_group }}">{% endif %}
+                                <button type="submit">Удалить</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="memo-empty">Записок на эту неделю нет.</p>
+    {% endif %}
+</div>

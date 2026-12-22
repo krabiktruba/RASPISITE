@@ -1,0 +1,122 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Отмены, переносы и замены. Откатить можно сегодняшние и будущие</p>
+            <h1>ПРАВКИ РАСПИСАНИЯ</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'bulk_changes' %}">Массовые правки</a>
+        </div>
+    </header>
+
+    <section class="users-card users-table-card">
+
+        <form class="user-filters" method="get" action="{% url 'changes_list' %}">
+            <div class="user-filter-grid">
+                <div class="user-filter">
+                    <label for="chg-group">Группа</label>
+                    <select id="chg-group" name="group" data-pick="groups" data-pick-label="Группа">
+                        <option value="">Все</option>
+                        {% for item in groups %}
+                            <option value="{{ item.pk }}"{% if filters.group|stringformat:"s" == item.pk|stringformat:"s" %} selected{% endif %}>{{ item.group_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <label for="chg-kind">Вид</label>
+                    <select id="chg-kind" name="kind">
+                        <option value="">Все</option>
+                        {% for value, label in kinds %}
+                            <option value="{{ value }}"{% if filters.kind == value %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <label for="chg-from">С даты</label>
+                    <input id="chg-from" type="date" name="from" value="{{ filters.from }}">
+                </div>
+
+                <div class="user-filter">
+                    <label for="chg-to">По дату</label>
+                    <input id="chg-to" type="date" name="to" value="{{ filters.to }}">
+                </div>
+
+                <div class="user-filter">
+                    <button class="note-btn" type="submit">Показать</button>
+                    <a class="user-filter-reset" href="{% url 'changes_list' %}">Сбросить</a>
+                </div>
+            </div>
+        </form>
+
+        <p class="users-hint">Найдено: {{ found_count }}.</p>
+
+        <div class="workshop-table-wrap" data-scroll-x>
+            <table class="users-table changes-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Дата</th>
+                        <th scope="col">Пара</th>
+                        <th scope="col">Группа</th>
+                        <th scope="col">Предмет</th>
+                        <th scope="col">Вид</th>
+                        <th scope="col">Подробности</th>
+                        <th scope="col"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                        <tr>
+                            <td>{{ item.date|date:"d.m.Y" }}</td>
+                            <td>{{ item.change.old_pair_number|default_if_none:"—" }}</td>
+                            <td><a href="{% url 'group_schedule' group_id=item.change.group_id %}?date={{ item.date|date:'Y-m-d' }}&amp;edit=1">{{ item.change.group.group_name }}</a></td>
+                            <td>{{ item.change.pair.pair_name }}</td>
+                            <td><span class="change-kind is-{{ item.change.change_type|lower }}">{{ item.label }}</span></td>
+                            <td>{{ item.detail }}</td>
+                            <td>
+                                {% if item.date >= today %}
+                                    <form method="post" action="{% url 'change_rollback' change_id=item.change.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ next_url }}">
+                                        <button class="note-btn note-btn-light" type="submit"
+                                                title="Снять правку: пара снова идёт по основному расписанию">Откатить</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="7" class="users-hint">По этим условиям правок нет.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj.has_other_pages %}
+            <nav class="pagination" aria-label="Страницы правок">
+                {% if page_obj.has_previous %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Назад</a>
+                {% endif %}
+
+                {% for number in page_numbers %}
+                    {% if number is None %}
+                        <span class="pagination-gap">…</span>
+                    {% elif number == page_obj.number %}
+                        <span class="pagination-current" aria-current="page">{{ number }}</span>
+                    {% else %}
+                        <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ number }}">{{ number }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Вперёд →</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

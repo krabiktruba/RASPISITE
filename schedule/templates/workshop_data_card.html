@@ -31,7 +31,51 @@
         Скачать всё одним ZIP
     </a>
 
-    <!-- Импорт: файл, который выдал экспорт -->
+    <!-- Умная загрузка: Excel и CSV в любом виде, предпросмотр, журнал, откат -->
+    <div class="import-smart-link">
+        <a class="workshop-button" href="{% url 'import_home' %}">
+            Умная загрузка (Excel, CSV, ZIP)
+        </a>
+        <p class="workshop-hint">
+            Столбцы и тип данных определяются сами, перед сохранением виден
+            предпросмотр, загрузку можно откатить.
+        </p>
+    </div>
+
+    <!-- Перевод групп на следующий курс (раунд 81) -->
+    <div class="import-smart-link">
+        <a class="workshop-button" href="{% url 'elevator_home' %}">
+            Перевод групп на следующий курс
+        </a>
+        <p class="workshop-hint">
+            ПО-107 → ПО-207: код и курс меняются, студенты и оценки остаются.
+            Сначала виден список, переход подтверждаете вы, его можно отменить.
+        </p>
+    </div>
+
+    <!-- Настройки и сверка, архив выпускников (раунд 85) -->
+    <div class="import-smart-link">
+        <a class="workshop-button" href="{% url 'site_settings' %}">
+            Настройки и сверка
+        </a>
+        <p class="workshop-hint">
+            Границы оценок, срок правки оценок, окно переноса, срок хранения
+            архива, а также что в календаре и звонках ещё не заполнено.
+        </p>
+    </div>
+
+    <div class="import-smart-link">
+        <a class="workshop-button" href="{% url 'graduate_archive' %}">
+            Архив выпускников
+        </a>
+        <p class="workshop-hint">
+            Выпущенные группы и срок их хранения. Сайт ничего не удаляет сам.
+        </p>
+    </div>
+
+    <details class="import-strict"{% if import_report %} open{% endif %}>
+        <summary>Строгая загрузка CSV (формат экспорта)</summary>
+
     <form class="workshop-data-form" method="post"
           enctype="multipart/form-data" action="{% url 'workshop' %}">
         {% csrf_token %}
@@ -71,6 +115,8 @@
         Файлы из ZIP загружаются по одному. Если в файле есть ошибки,
         не сохраняется ничего. Оценки дневника — в отдельной карточке.
     </p>
+
+    </details>
 
     {% if import_report and import_kind != "diary" %}
         {% include "workshop_report.html" %}

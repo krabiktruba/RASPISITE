@@ -1,0 +1,173 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Кто, когда и что изменил. Хранится {{ keep_days }} дн. (два года)</p>
+            <h1>ЖУРНАЛ ДЕЙСТВИЙ</h1>
+        </div>
+    </header>
+
+    <section class="users-card users-table-card log-card">
+
+        <form class="user-filters" method="get" action="{% url 'action_log' %}" role="search">
+            <div class="user-filter-grid">
+
+                <div class="user-filter">
+                    <label for="log-area">Раздел</label>
+                    <select id="log-area" name="area">
+                        <option value="">Все разделы</option>
+                        {% for value, label in area_choices %}
+                            <option value="{{ value }}"{% if filters.area == value %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <label for="log-action">Действие</label>
+                    <select id="log-action" name="action">
+                        <option value="">Любое</option>
+                        {% for value, label in action_choices %}
+                            <option value="{{ value }}"{% if filters.action == value %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <label for="log-user">Кто</label>
+                    <select id="log-user" name="user" data-pick="actors" data-pick-label="Кто">
+                        <option value="">Все</option>
+                        {% for name in actors %}
+                            <option value="{{ name }}"{% if filters.user == name %} selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <label for="log-group">Группа</label>
+                    <select id="log-group" name="group" data-pick="groups" data-pick-label="Группа">
+                        <option value="">Все группы</option>
+                        {% for group in groups %}
+                            <option value="{{ group.pk }}"{% if filters.group == group.pk %} selected{% endif %}>{{ group.group_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="user-filter">
+                    <label for="log-from">С даты</label>
+                    <input id="log-from" type="date" name="from" value="{{ filters.from|date:'Y-m-d' }}">
+                </div>
+
+                <div class="user-filter">
+                    <label for="log-to">По дату</label>
+                    <input id="log-to" type="date" name="to" value="{{ filters.to|date:'Y-m-d' }}">
+                </div>
+
+                <div class="user-filter user-filter-search">
+                    <label for="log-q">Поиск</label>
+                    <span class="search-field">
+                        <input id="log-q" type="search" name="q" value="{{ filters.q }}"
+                               maxlength="100" autocomplete="off"
+                               placeholder="Текст записи, логин, группа…">
+                        <button class="search-go" type="submit"
+                                aria-label="Найти" title="Найти">
+                            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+                                <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/>
+                                <path d="M12.8 12.8 17.5 17.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
+                        </button>
+                    </span>
+                </div>
+
+                {% if has_filters %}
+                    <div class="user-filter">
+                        <a class="user-filter-reset" href="{% url 'action_log' %}">Сбросить</a>
+                    </div>
+                {% endif %}
+            </div>
+        </form>
+
+        <p class="users-hint user-filter-info">Записей: {{ found_count }}.</p>
+
+        <div class="workshop-table-wrap" data-scroll-x>
+            <table class="log-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Когда</th>
+                        <th scope="col">Кто</th>
+                        <th scope="col">Что сделано</th>
+                        <th scope="col">Было → стало</th>
+                        <th scope="col">Группа</th>
+                        <th scope="col">Дата</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for row in rows %}
+                        <tr>
+                            <td class="log-when">{{ row.created_at|date:"d.m.Y" }}<br><span class="users-hint">{{ row.created_at|date:"H:i:s" }}</span></td>
+                            <td class="log-who">{% if row.actor_name %}{{ row.actor_name }}{% else %}<span class="users-hint">—</span>{% endif %}</td>
+                            <td class="log-what">
+                                <span class="log-badge is-{{ row.action }}">{{ row.get_action_display }}</span>
+                                <span class="log-area">{{ row.get_area_display }}</span>
+                                <div class="log-summary">{{ row.summary }}</div>
+                            </td>
+                            <td class="log-changes">
+                                {% for change in row.changes %}
+                                    <div class="log-change"><span class="log-field">{{ change.f }}:</span>
+                                        {% if change.o %}<del>{{ change.o }}</del>{% else %}<span class="users-hint">—</span>{% endif %}
+                                        →
+                                        {% if change.n %}<ins>{{ change.n }}</ins>{% else %}<span class="users-hint">—</span>{% endif %}
+                                    </div>
+                                {% empty %}
+                                    <span class="users-hint">—</span>
+                                {% endfor %}
+                            </td>
+                            <td class="log-group">
+                                {% if row.group_id %}
+                                    <a href="{% url 'group_card' group_id=row.group_id %}">{{ row.group.group_name }}</a>
+                                {% elif row.group_name %}
+                                    {{ row.group_name }} <span class="users-hint">(нет в базе)</span>
+                                {% else %}
+                                    <span class="users-hint">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="log-date">{% if row.on_date %}{{ row.on_date|date:"d.m.Y" }}{% else %}<span class="users-hint">—</span>{% endif %}</td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="6" class="users-hint">
+                                {% if has_filters %}По этим условиям записей нет.{% else %}Записей пока нет: журнал заполняется, когда администратор или преподаватель что-то меняет на сайте.{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj.has_other_pages %}
+            <nav class="pagination" aria-label="Страницы журнала">
+                {% if page_obj.has_previous %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Назад</a>
+                {% endif %}
+
+                {% for number in page_numbers %}
+                    {% if number is None %}
+                        <span class="pagination-gap">…</span>
+                    {% elif number == page_obj.number %}
+                        <span class="pagination-current" aria-current="page">{{ number }}</span>
+                    {% else %}
+                        <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ number }}">{{ number }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                    <a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Вперёд →</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

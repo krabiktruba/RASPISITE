@@ -1,0 +1,97 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="exam-overview-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Расписание сессии</p>
+            <h1>ЭКЗАМЕНЫ</h1>
+        </div>
+    </header>
+
+    <section class="users-card" aria-labelledby="exam-filter-title">
+        <h2 id="exam-filter-title">Период</h2>
+
+        <form method="get" class="exam-filter">
+            <div class="grade-field">
+                <label for="exam-from">С</label>
+                <input type="date" id="exam-from" name="from" value="{{ first }}">
+            </div>
+            <div class="grade-field">
+                <label for="exam-to">По</label>
+                <input type="date" id="exam-to" name="to" value="{{ last }}">
+            </div>
+            {% if can_choose_group %}
+                <div class="grade-field">
+                    <label for="exam-group">Группа</label>
+                    <select id="exam-group" name="group">
+                        <option value="">Все группы</option>
+                        {% for pk, name in groups %}
+                            <option value="{{ pk }}"{% if pk == group_id %} selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endif %}
+            <div class="grade-field">
+                <label for="exam-show">Показать</label>
+                <select id="exam-show" name="show">
+                    {% for value, label in show_choices %}
+                        <option value="{{ value }}"{% if value == show %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="hours-actions">
+                <button type="submit" class="date-nav-link edit-link">Показать</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="users-card" aria-labelledby="exam-list-title">
+        <h2 id="exam-list-title">События</h2>
+
+        {% if rows %}
+            <div class="table-scroll">
+            <table class="exam-table">
+                <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Время</th>
+                        <th>Группа</th>
+                        <th>Вид</th>
+                        <th>Предмет</th>
+                        <th>Аудитория</th>
+                        <th>Экзаменатор</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr>
+                            <td>{{ row.date|date:"d.m.Y" }}<br><span class="users-hint">{{ row.weekday }}</span></td>
+                            <td>{{ row.time }}</td>
+                            <td>{{ row.group }}</td>
+                            <td>{{ row.kind_label }}</td>
+                            <td>{{ row.subject }}</td>
+                            <td>{{ row.room }}</td>
+                            <td>{{ row.examiner|default:row.teacher }}{% if row.commission %}<br><span class="users-hint">Комиссия: {{ row.commission }}</span>{% endif %}</td>
+                            <td>{% if row.sheet_url %}<a class="date-nav-link" href="{{ row.sheet_url }}">Ведомость</a>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        {% else %}
+            <p class="users-hint">За этот период событий нет.</p>
+        {% endif %}
+
+        <div class="hours-actions">
+            <a class="date-nav-link edit-link" href="{{ schedule_url }}">Расписание сессии (Excel)</a>
+            <a class="date-nav-link" href="{{ consult_url }}">График консультаций (Excel)</a>
+            <a class="date-nav-link" href="{{ schedule_pdf_url }}">Расписание сессии (PDF)</a>
+            <a class="date-nav-link" href="{{ consult_pdf_url }}">График консультаций (PDF)</a>
+            <button type="button" class="date-nav-link" data-print>Печать</button>
+        </div>
+    </section>
+</div>
+{% endblock %}

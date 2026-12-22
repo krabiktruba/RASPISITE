@@ -1,0 +1,62 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Семестр закончился</p>
+            <h1>ЗАКОНЧЕННЫЕ ПРЕДМЕТЫ</h1>
+        </div>
+    </header>
+
+    <p class="users-hint finished-hint">Закрыть предмет можно, когда у каждого студента группы есть итог: баллы по процентному предмету, «З» или «НЗ» по зачётному. Закрытый предмет в таблице группы не редактируется{% if is_admin %}; открыть его заново можешь только ты{% else %}; открыть заново может администратор{% endif %}.</p>
+
+    {% for block in blocks %}
+        <section class="users-card person-card finished-block">
+            <h2>{{ block.semester.semester_number }} семестр
+                <span class="users-hint">{{ block.semester.start_date|date:"d.m.Y" }} — {{ block.semester.end_date|date:"d.m.Y" }}</span></h2>
+
+            <ul class="profile-list finished-list">
+                {% for item in block.items %}
+                    <li>
+                        <span class="main">
+                            {{ item.pair.pair_name }}
+                            <span class="student-lesson-teacher">{{ item.group.group_name }} · {{ item.pair.teacher.teacher_name }}</span>
+                        </span>
+
+                        {% if item.closure %}
+                            <span class="finished-state is-closed">Закрыт {{ item.closure.closed_at|date:"d.m.Y" }}{% if item.closure.closed_by %} · {{ item.closure.closed_by.last_name|default:item.closure.closed_by.username }}{% endif %}</span>
+                            {% if is_admin %}
+                                <form method="post" class="finished-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="reopen">
+                                    <input type="hidden" name="closure" value="{{ item.closure.pk }}">
+                                    <button type="submit" class="date-nav-link">Открыть заново</button>
+                                </form>
+                            {% endif %}
+                        {% elif item.can_close %}
+                            <span class="finished-state is-ready">Итоги есть у всех ({{ item.total }})</span>
+                            <form method="post" class="finished-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="close">
+                                <input type="hidden" name="pair" value="{{ item.pair.pk }}">
+                                <input type="hidden" name="group" value="{{ item.group.pk }}">
+                                <input type="hidden" name="semester" value="{{ block.semester.pk }}">
+                                <button type="submit" class="date-nav-link">Закрыть</button>
+                            </form>
+                        {% else %}
+                            <span class="finished-state is-waiting" title="{{ item.missing|join:', ' }}">{% if not item.total %}В группе нет студентов{% else %}Нет итога: {{ item.missing_shown|join:", " }}{% if item.missing_more %} и ещё {{ item.missing_more }}{% endif %}{% endif %}</span>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% empty %}
+        <section class="users-card person-card">
+            <p class="users-hint">Законченных предметов пока нет: список появится после конца семестра.</p>
+        </section>
+    {% endfor %}
+
+</div>
+{% endblock %}

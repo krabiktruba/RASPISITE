@@ -1,5 +1,5 @@
 {% extends "main.html" %}
-{% load people %}
+{% load people modelinks %}
 
 {% block content %}
 <div class="daily-page">
@@ -20,7 +20,7 @@
 
     <dl class="profile-facts cols-3">
         <div class="profile-fact">
-            <dt>Тег группы</dt>
+            <dt>Факультет</dt>
             <dd>
                 {% if group.group_tag %}
                     {% include "profile_tag.html" with tag=group.group_tag prefix="g" %}
@@ -34,7 +34,7 @@
             <dt>Куратор</dt>
             <dd>
                 {% if curator %}
-                    <a href="{% url 'teacher_card' teacher_id=curator.pk %}">{{ curator.teacher_name }}</a>
+                    <a href="{% teacher_href curator.pk %}">{{ curator.teacher_name }}</a>
                 {% else %}
                     <span class="users-hint">не назначен</span>
                 {% endif %}
@@ -75,7 +75,7 @@
                     {% for pair in pairs %}
                         <li>
                             <span class="main">{{ pair.pair_name }}</span>
-                            <a href="{% url 'teacher_card' teacher_id=pair.teacher.pk %}">{{ pair.teacher.teacher_name|person }}</a>
+                            <a href="{% teacher_href pair.teacher.pk %}">{{ pair.teacher.teacher_name|person }}</a>
                         </li>
                     {% endfor %}
                 </ul>

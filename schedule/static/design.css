@@ -1,0 +1,291 @@
+/*
+ * Слой оформления (раунд 48). Подключается после style.css, цвета берёт из
+ * theme.css. Здесь то, что должно выглядеть одинаково на всём сайте:
+ * рамки карточек, шапки таблиц, выделение «сегодня», подсказки, загрузчик.
+ * Новые страницы получают это автоматически, если используют те же классы.
+ */
+
+
+/* ------------------------------------------------------------------ */
+/* Рамки: у каждой карточки и формы есть обводка                       */
+/* ------------------------------------------------------------------ */
+
+/* Карточки дней и групп: синяя кайма и светло-синяя полоса заголовка */
+.day-card,
+.diary-group-tile {
+    border: 1.5px solid var(--frame-strong);
+}
+
+.day-card .day-title {
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--accent-line);
+}
+
+/* Остальные карточки и формы: спокойная синеватая обводка */
+.auth-card,
+.users-card,
+.daily-header.page-head,
+.page-head-actions,
+.teacher-results,
+.mini-month,
+.profile-fact,
+.profile-list,
+.group-stats,
+.jf-panel,
+#workshop-page .workshop-card,
+#workshop-page .workshop-picker {
+    border-color: var(--frame);
+}
+
+#workshop-page .workshop-card {
+    border-width: 1.5px;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* «Сегодня» — жёлтый                                                  */
+/* ------------------------------------------------------------------ */
+
+.day-card.is-today {
+    border-color: var(--today-line);
+    box-shadow:
+        0 0 0 2px var(--today-line),
+        0 4px 20px rgb(0 0 0 / 6%);
+}
+
+.day-card.is-today .day-title {
+    background: var(--today-bg);
+    border-bottom-color: var(--today-line);
+    color: var(--today-ink);
+}
+
+.day-card.is-today .day-date {
+    color: var(--today-ink);
+}
+
+.weekday-tab.is-today {
+    border-color: var(--today-line);
+    background: var(--today-bg);
+    color: var(--today-ink);
+}
+
+.weekday-tab.is-today .tab-number {
+    color: var(--today-ink);
+}
+
+/* Выбранный день остаётся синим, но жёлтая кайма напоминает про сегодня */
+.weekday-tab.is-today.is-selected {
+    border-color: var(--today-line);
+    background: var(--accent);
+    color: var(--on-dark);
+    box-shadow: 0 0 0 2px var(--today-line);
+}
+
+.weekday-tab.is-today.is-selected .tab-number {
+    color: var(--on-dark);
+}
+
+.calendar-cell.is-today {
+    border: 2px solid var(--today-line);
+    background: var(--today-bg);
+}
+
+.legend-box.is-today {
+    border: 2px solid var(--today-line);
+    background: var(--today-bg);
+}
+
+.mini-cell.is-today a {
+    background: var(--gold);
+    color: var(--ink-strong);
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Шапка любой таблицы: тёмно-синий фон, белый текст                   */
+/* ------------------------------------------------------------------ */
+
+/* Здесь !important намеренный: в style.css у разных таблиц свои правила
+   для th (серые, белые, в полоску), и шапка не должна от них зависеть. */
+table thead th:not(.is-today) {
+    background: var(--head-bg) !important;
+    border-color: var(--head-line) !important;
+    color: var(--head-ink) !important;
+}
+
+table thead th:not(.is-today) a,
+table thead th:not(.is-today) span,
+table thead th:not(.is-today) div,
+table thead th:not(.is-today) small {
+    color: inherit !important;
+}
+
+table thead th a {
+    text-decoration: none;
+}
+
+/* Столбец с сортировкой в справочниках */
+.ref-table thead th:hover {
+    background: var(--head-hover) !important;
+}
+
+.ref-table th[aria-sort="ascending"] span::after,
+.ref-table th[aria-sort="descending"] span::after {
+    color: var(--gold) !important;
+}
+
+/* Сегодняшний день в шапке дневника и журнала остаётся жёлтым */
+table thead th.diary-day.is-today {
+    background: var(--gold) !important;
+    border-color: var(--today-line) !important;
+    color: var(--ink-strong) !important;
+}
+
+/* Дни недели над календарём: отдельные скруглённые плашки */
+.calendar-table thead th {
+    border-radius: 8px;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Кабинеты чуть крупнее — вровень с названием предмета                */
+/* ------------------------------------------------------------------ */
+
+.pair-room {
+    line-height: 1.35;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Подсказки: свои, вместо системных (скрипт tooltip.js)               */
+/* ------------------------------------------------------------------ */
+
+.tip {
+    position: fixed;
+    z-index: 4000;
+    box-sizing: border-box;
+    max-width: min(320px, calc(100vw - 16px));
+    padding: 7px 11px;
+
+    border-radius: 8px;
+    background: var(--tip-bg);
+    box-shadow: 0 6px 20px rgb(15 23 42 / 25%);
+    color: var(--tip-ink);
+
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.tip[hidden] {
+    display: none;
+}
+
+.tip.is-visible {
+    opacity: 1;
+}
+
+/* Пока палец держит подсказку, текст под ним не выделяется */
+html.tip-lock,
+html.tip-lock * {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+[data-tip] {
+    -webkit-touch-callout: none;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Загрузчик: «R» в круге слева сверху (скрипт loader.js)              */
+/* ------------------------------------------------------------------ */
+
+.page-loader {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 5000;
+
+    display: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+
+    border-radius: 50%;
+    background: var(--loader-fill);
+    box-shadow: 0 2px 10px rgb(15 23 42 / 30%);
+
+    pointer-events: none;
+}
+
+html.is-loading .page-loader {
+    display: grid;
+}
+
+.page-loader-ring {
+    position: absolute;
+    inset: 2px;
+
+    border: 3px solid rgb(255 255 255 / 28%);
+    border-top-color: var(--loader-ink);
+    border-radius: 50%;
+
+    animation: page-loader-spin 0.9s linear infinite;
+}
+
+.page-loader-r {
+    color: var(--loader-ink);
+    font-family: Arial, sans-serif;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1;
+
+    animation: page-loader-flip 1.8s ease-in-out infinite;
+}
+
+@keyframes page-loader-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes page-loader-flip {
+    from {
+        transform: rotateY(0deg);
+    }
+
+    to {
+        transform: rotateY(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-loader-ring,
+    .page-loader-r {
+        animation: none;
+    }
+
+    .tip {
+        transition: none;
+    }
+}
+
+@media print {
+    .page-loader,
+    .tip {
+        display: none !important;
+    }
+}

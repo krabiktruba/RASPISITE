@@ -1,0 +1,66 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="settings-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Кузня</p>
+            <h1>НАСТРОЙКИ И СВЕРКА</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'workshop' %}">← В Кузню</a>
+        </div>
+    </header>
+
+    <p class="users-hint">
+        Значения по умолчанию поставлены заранее. Чтобы вернуть стандартное значение, очистите поле. Семестры, каникулы и звонки задаются в своих разделах, ниже видно, что там ещё не заполнено.
+    </p>
+
+    <section class="users-card">
+        <h2>Настройки</h2>
+        <form method="post" class="settings-form">
+            {% csrf_token %}
+            {% for row in rows %}
+                {% ifchanged row.definition.section %}<h3 class="settings-section">{{ row.definition.section }}</h3>{% endifchanged %}
+                <div class="settings-row{% if row.error %} has-error{% endif %}">
+                    <label for="set-{{ row.definition.key }}">{{ row.definition.label }}</label>
+                    <div class="settings-input">
+                        <input type="number" inputmode="numeric" id="set-{{ row.definition.key }}"
+                               name="{{ row.definition.key }}" value="{{ row.shown }}"
+                               min="{{ row.definition.low }}" max="{{ row.definition.high }}"
+                               placeholder="{{ row.definition.default }}">
+                        <span class="settings-unit">{{ row.definition.unit }}</span>
+                    </div>
+                    <p class="workshop-hint">{{ row.definition.hint }}</p>
+                    <p class="workshop-hint"><span>Стандартное значение: {{ row.definition.default }}</span>{% if not row.is_default %} · <span>Сейчас: {{ row.value }}</span>{% endif %}</p>
+                    {% if row.error %}<p class="import-error">{{ row.error }}</p>{% endif %}
+                </div>
+            {% endfor %}
+            <div class="settings-actions">
+                <button type="submit" name="action" value="save" class="date-nav-link edit-link">Сохранить</button>
+                <button type="submit" name="action" value="reset" class="date-nav-link">Вернуть всё стандартное</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="users-card">
+        <h2>Сверка</h2>
+        <p class="users-hint">
+            {% if summary.problem or summary.warn %}<span>Проблем: {{ summary.problem }}</span>, <span>замечаний: {{ summary.warn }}</span>{% else %}Всё заполнено.{% endif %}
+        </p>
+        <ul class="recon-list">
+            {% for item in items %}
+                <li class="recon-item recon-{{ item.level }}">
+                    <span class="recon-mark" aria-hidden="true">{% if item.level == 'ok' %}✓{% elif item.level == 'warn' %}!{% else %}✗{% endif %}</span>
+                    <span class="recon-body">
+                        <strong>{{ item.title }}</strong>
+                        <span class="recon-text">{{ item.text }}</span>
+                        {% if item.url and item.level != 'ok' %}<a class="recon-link" href="{{ item.url }}">Открыть</a>{% endif %}
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+</div>
+{% endblock %}

@@ -34,10 +34,15 @@
 
     {% else %}
 
-        <dl class="profile-facts cols-3 student-summary">
+        <dl class="profile-facts cols-4 student-summary">
             <div class="profile-fact">
                 <dt>Средний балл за неделю</dt>
                 <dd>{% if summary.average is not None %}{{ summary.average }}{% else %}<span class="users-hint">—</span>{% endif %}</dd>
+            </div>
+
+            <div class="profile-fact" data-summary-final{% if summary.missing %} title="Нет оценок по типам: {{ summary.missing|join:', ' }}"{% endif %}>
+                <dt>Итог по формуле</dt>
+                <dd>{% if summary.final is not None %}{{ summary.final }}{% if summary.missing %}<span class="student-incomplete" aria-hidden="true">*</span>{% endif %}{% else %}<span class="users-hint">—</span>{% endif %}</dd>
             </div>
 
             <div class="profile-fact">
@@ -64,10 +69,10 @@
                                     <span class="main">
                                         {{ lesson.subject }}
                                         {% if lesson.status_label %}<span class="role-badge">{{ lesson.status_label }}</span>{% endif %}
-                                        <span class="student-lesson-teacher">{{ lesson.teacher|person }}{% if lesson.room %} · {{ lesson.room|room_label }}{% endif %}{% if lesson.note %} · {{ lesson.note }}{% endif %}</span>
+                                        <span class="student-lesson-teacher">{% include "teacher_link.html" with teacher_id=lesson.teacher_id name=lesson.teacher %}{% if lesson.room %} · {{ lesson.room|room_label }}{% endif %}{% if lesson.note %} · {{ lesson.note }}{% endif %}</span>
                                         {% if lesson.description %}<span class="student-lesson-desc">{{ lesson.description }}</span>{% endif %}
                                     </span>
-                                    <span class="student-mark{% if lesson.mark %} mark-{{ lesson.mark.kind }}{% endif %}"{% if lesson.mark %} title="{{ lesson.mark.title }}"{% endif %}>{{ lesson.mark.text }}</span>
+                                    <span class="student-mark{% if lesson.mark %} mark-{{ lesson.mark.kind }}{% endif %}"{% if lesson.mark %} title="{{ lesson.mark.title }}"{% endif %}>{% if lesson.mark.type_style %}<span class="mark-type-dot" style="{{ lesson.mark.type_style }}"></span>{% endif %}{{ lesson.mark.text }}</span>
                                 </li>
                             {% endfor %}
                         </ul>

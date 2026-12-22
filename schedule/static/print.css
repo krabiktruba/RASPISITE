@@ -1,0 +1,76 @@
+/*
+ * Печать (раунд 84). Подключается с media="print", на экран не влияет.
+ *
+ * Страница печатается как лист: без шапки, меню, кнопок и сообщений,
+ * чёрное на белом, таблицы не рвутся посреди строки, шапка таблицы
+ * повторяется на каждой странице. Цвет фона браузер по умолчанию не
+ * печатает (экономит тонер) — поэтому смысл не должен держаться на цвете:
+ * всё важное в страницах есть и текстом. Тёмная тема на печать не идёт
+ * (см. theme.css: тёмные палитры только для screen).
+ * Для широких таблиц и ведомостей есть PDF: «в PDF», «Ведомость (PDF)».
+ */
+@page {
+    margin: 12mm;
+}
+
+html,
+body {
+    background: #fff !important;
+    color: #000 !important;
+}
+
+.site-header,
+.page-loader,
+.messages,
+.back-strip,
+.nav-toggle,
+.nav-scrim,
+.main-nav,
+.lang-switch,
+.theme-switch,
+.tip,
+[data-print],
+.page-head-actions,
+.hours-actions,
+.journal-export,
+.journal-export-xlsx,
+.journal-export-pdf {
+    display: none !important;
+}
+
+.page-content {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+a,
+a:visited {
+    color: inherit !important;
+    text-decoration: none !important;
+}
+
+table {
+    border-collapse: collapse;
+}
+
+thead {
+    display: table-header-group;
+}
+
+tr,
+.pair,
+.card {
+    break-inside: avoid;
+}
+
+h1,
+h2,
+h3 {
+    break-after: avoid;
+}
+
+.card,
+.pair {
+    box-shadow: none !important;
+}

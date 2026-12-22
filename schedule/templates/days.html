@@ -1,5 +1,11 @@
 {% extends "main.html" %}
-{% load people %}
+{% load people static %}
+
+{% block scripts %}
+    <script src="{% static 'filter.js' %}" defer></script>
+    <script src="{% static 'free_teachers.js' %}" defer></script>
+    <script src="{% static 'saturday_pager.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <div class="schedule-page">
@@ -36,7 +42,17 @@
                    href="{% url 'group_edit' group_id=group.group_id %}">
                     Редактировать
                 </a>
+
+                <a class="date-nav-link"
+                   href="{% url 'constructor_schedule' %}?group={{ group.group_id }}">
+                    Калькулятор часов
+                </a>
             {% endif %}
+
+            <a class="date-nav-link"
+               href="{% url 'exam_overview' %}?group={{ group.group_id }}">
+                Экзамены
+            </a>
 
             <nav class="date-nav" aria-label="Недели">
                 <a class="date-nav-link"
@@ -56,12 +72,27 @@
         </div>
     </header>
 
-    {% if edit_mode %}
+    {% if picking %}
+        <div class="pick-banner" role="status">
+            <p>
+                <strong>Перенос кликом:</strong>
+                {{ edit_form.subject }}
+                <span>({{ edit_form.slot_label }}, пара {{ edit_form.number }})</span>.
+                Нажмите «Сюда» на пустой паре: можно от сегодня до
+                {{ pick_window_days }} дней вперёд. Если пара занята, её можно
+                поменять местами. Занятый преподаватель или кабинет перенос
+                не пропустят.
+            </p>
+            <a class="date-nav-link" href="?date={{ selected_date_iso }}&amp;edit=1">Отмена</a>
+        </div>
+    {% elif edit_mode %}
         <p class="change-hint">
             Режим правок. Кнопки справа от пары меняют расписание только на
             выбранную дату, основное расписание остаётся прежним:
             <b>⇄</b> перенос, <b>✕</b> отмена, <b>↻</b> замена,
             <b>↩</b> сброс (вернуть как было).
+            Много пар сразу: <a href="{% url 'bulk_changes' %}">массовые правки</a>;
+            откатить любую правку: <a href="{% url 'changes_list' %}?group={{ group.group_id }}">список правок группы</a>.
         </p>
     {% endif %}
 
@@ -69,23 +100,54 @@
 
         {% for day in schedule_days %}
 
-            <article class="day-card{% if day.is_today %} is-today{% endif %}">
+            <article class="day-card{% if day.is_today %} is-today{% endif %}{% if day.cancelled %} is-cancelled{% endif %}">
 
                 <header class="day-title teacher-day-title">
                     <span>{{ day.name }}</span>
                     <span class="day-date">{{ day.label }}</span>
+                    {% if day.working_saturday %}<span class="day-working" title="В эту субботу есть пары">Рабочая суббота</span>{% endif %}
+                    {% if edit_mode and not day.off_reason and not day.exam_plates %}
+                        {% if day.free_saturday %}
+                            <a class="day-head-button"
+                               href="{% url 'bulk_changes' %}?group={{ group.group_id }}&amp;dst={{ day.iso }}#move-day"
+                               title="Сделать рабочей: перенести в эту субботу пары другого дня">Сделать рабочей</a>
+                        {% else %}
+                            <a class="day-head-button"
+                               href="{% url 'bulk_changes' %}?group={{ group.group_id }}&amp;src={{ day.iso }}#move-day"
+                               title="Перенести весь день на другую дату"
+                               aria-label="Перенос всего дня {{ day.label }}">⇄ День</a>
+                        {% endif %}
+                    {% endif %}
                 </header>
+
+                {% include "period_plates.html" with plates=day.plates %}
+
+                {% if day.working_saturday %}
+                    <div class="sat-tabs" role="tablist">
+                        <button type="button" class="sat-tab is-active" data-pager-go="0">Пары</button>
+                        <button type="button" class="sat-tab" data-pager-go="1">Записки ({{ day.memos|length }})</button>
+                    </div>
+                    <div class="sat-pager" data-pager><div class="sat-panel">
+                {% endif %}
+
+                {% if day.free_saturday and not edit_mode %}<p class="day-free">Выходной</p>{% endif %}
+
+                {% if day.cancelled %}<p class="day-cancelled">День отменён</p>{% endif %}
 
                 {% if day.off_reason %}
                     <p class="day-off">{{ day.off_reason }}</p>
+                {% elif day.exam_plates %}
+                    <div class="exam-day-plates">
+                        {% include "exam_plates.html" with plates=day.exam_plates %}
+                    </div>
                 {% else %}
-                    <div class="pairs">
+                    <div class="pairs{% if day.veil %} is-veiled{% endif %}{% if day.free_saturday and not edit_mode %} is-free{% endif %}"{% if day.veil %} data-veil="{{ day.veil.label }}" style="{{ day.veil.style }}"{% endif %}>
 
                         {% for pair in day.pairs %}
 
                             {% with lesson=pair.lesson %}
                             {% if pair.halves %}
-                            <div class="pair pair-split{% if edit_mode %} has-actions{% endif %}">
+                            <div class="pair pair-split{% if edit_mode %} has-actions{% else %} pair-rooms{% endif %}{% if picking %} is-target-{{ pair.target }}{% endif %}">
 
                                 <div class="pair-number">{{ pair.number }}</div>
 
@@ -99,37 +161,11 @@
                                     {% endif %}
                                 </div>
 
-                                <div class="pair-halves">
-                                    {% for half in pair.halves %}
-                                        <div class="pair-half{% if half.current %} is-current-week{% endif %}{% if half.current and half.lesson.status %} is-{{ half.lesson.status }}{% endif %}">
-                                            <span class="week-tag{% if half.current %} is-current{% endif %}"{% if half.current %} title="Идёт на этой неделе"{% endif %}>{{ half.label }}</span>
-                                            <div class="pair-name{% if half.lesson.description %} has-description{% endif %}"{% if half.lesson.description %} title="{{ half.lesson.description }}"{% endif %}>
-                                                {% if half.lesson %}
-                                                    {{ half.lesson.subject }}
-                                                    {% if half.lesson.status_label %}
-                                                        <span class="status-badge status-{{ half.lesson.status }}">{{ half.lesson.status_label }}</span>
-                                                    {% endif %}
-                                                {% else %}
-                                                    <span class="pair-window">окно</span>
-                                                {% endif %}
-                                            </div>
-                                            {% if half.lesson %}
-                                                <div class="pair-teacher">
-                                                    {{ half.lesson.teacher|person }}
-                                                    {% if half.lesson.room %}<span class="pair-room">{{ half.lesson.room|room_label }}</span>{% endif %}
-                                                    {% if half.lesson.note %}<span class="pair-note">{{ half.lesson.note }}</span>{% endif %}
-                                                </div>
-                                            {% endif %}
-                                            {% if edit_mode and half.current %}
-                                                {% include "pair_actions.html" %}
-                                            {% endif %}
-                                        </div>
-                                    {% endfor %}
-                                </div>
+                                {% include "pair_halves.html" %}
 
                             </div>
                             {% else %}
-                            <div class="pair{% if lesson.status %} is-{{ lesson.status }}{% endif %}{% if edit_mode %} has-actions{% endif %}">
+                            <div class="pair{% if lesson.status %} is-{{ lesson.status }}{% endif %}{% if edit_mode %} has-actions{% else %} pair-rooms{% endif %}{% if picking %} is-target-{{ pair.target }}{% endif %}">
 
                                 <div class="pair-number">
                                     {{ pair.number }}
@@ -148,9 +184,6 @@
                                 <div class="pair-name{% if lesson.description %} has-description{% endif %}"{% if lesson.description %} title="{{ lesson.description }}"{% endif %}>
                                     {% if lesson %}
                                         {{ lesson.subject }}
-                                        {% if lesson.status_label %}
-                                            <span class="status-badge status-{{ lesson.status }}">{{ lesson.status_label }}</span>
-                                        {% endif %}
                                         {% if edit_mode %}
                                             <span class="pair-note">
                                                 {{ lesson.teacher|person }}{% if lesson.room %} · {{ lesson.room|room_label }}{% endif %}{% if lesson.note %} · {{ lesson.note }}{% endif %}
@@ -161,13 +194,14 @@
                                     {% endif %}
                                 </div>
 
-                                {% if edit_mode %}
+                                {% if picking %}
+                                    {% include "pair_targets.html" %}
+                                {% elif edit_mode %}
                                     {% include "pair_actions.html" %}
                                 {% else %}
                                     <div class="pair-teacher">
                                         {% if lesson %}
-                                            {{ lesson.teacher|person }}
-                                            {% if lesson.room %}<span class="pair-room">{{ lesson.room|room_label }}</span>{% endif %}
+                                            {% include "teacher_link.html" with teacher_id=lesson.teacher_id name=lesson.teacher date_iso=selected_date_iso %}
                                             {% if lesson.note %}
                                                 <span class="pair-note">{{ lesson.note }}</span>
                                             {% endif %}
@@ -175,16 +209,20 @@
                                             &nbsp;
                                         {% endif %}
                                     </div>
+
+                                    <div class="pair-room-cell">
+                                        {% if lesson.room %}<span class="pair-room">{{ lesson.room|room_label }}</span>{% endif %}
+                                    </div>
                                 {% endif %}
 
                             </div>
 
                             {% endif %}
 
-                            {% if edit_form and edit_form.slot == day.iso and edit_form.number == pair.number %}
+                            {% if edit_form and not picking and edit_form.slot == day.iso and edit_form.number == pair.number %}
                                 <div class="change-inline">
                                     <p class="change-inline-title">
-                                        {% if edit_form.act == "move" %}Перенос{% else %}Замена{% endif %}:
+                                        {% if edit_form.act == "move" %}Перенос{% elif edit_form.act == "cancel" %}Отмена{% else %}Замена{% endif %}:
                                         <strong>{{ edit_form.subject }}</strong>
                                         <span>{{ edit_form.teacher }}, {{ day.name }}, пара {{ pair.number }}</span>
                                     </p>
@@ -192,6 +230,8 @@
                                     <p class="change-inline-hint">
                                         {% if edit_form.act == "move" %}
                                             Пара уйдёт на выбранные дату и номер, а в этот день освободится.
+                                        {% elif edit_form.act == "cancel" %}
+                                            В этот день пары не будет. Если отменить все пары дня, весь день станет отменённым. Уже поставленные оценки остаются.
                                         {% else %}
                                             Только на эту дату пару проведёт другой преподаватель и/или она будет называться иначе.
                                         {% endif %}
@@ -218,17 +258,39 @@
                                                     </option>
                                                 {% endfor %}
                                             </select>
+                                        {% elif edit_form.act == "cancel" %}
+                                            <label for="cancel-reason">Причина (необязательно)</label>
+                                            <input id="cancel-reason" type="text" name="reason"
+                                                   maxlength="200" value="{{ edit_form.values.reason }}"
+                                                   placeholder="например, отключили свет">
                                         {% else %}
                                             <label for="new-teacher">Другой преподаватель</label>
-                                            <select id="new-teacher" name="new_teacher">
+                                            <select id="new-teacher" name="new_teacher" data-pick="teachers" data-pick-label="Другой преподаватель"
+                                                    data-pick-query="replace_for={{ edit_form.original_teacher_id }}" data-pick-recent="off">
                                                 <option value="">— тот же преподаватель —</option>
                                                 {% for teacher in edit_form.teachers %}
                                                     <option value="{{ teacher.pk }}"
+                                                        data-name="{{ teacher.teacher_name }}"
                                                         {% if teacher.pk|stringformat:"s" == edit_form.values.new_teacher|stringformat:"s" %}selected{% endif %}>
                                                         {{ teacher.teacher_name }}
                                                     </option>
                                                 {% endfor %}
                                             </select>
+
+                                            <div class="free-box" data-free-teachers
+                                                 data-url="{% url 'group_free_teachers' group_id=group.group_id %}"
+                                                 data-date="{{ day.iso }}" data-number="{{ pair.number }}"
+                                                 data-select="new-teacher">
+                                                <button class="free-button" type="button" data-free-load>Кто свободен сейчас</button>
+                                                <span class="free-tag">
+                                                    {% if edit_form.tag %}
+                                                        Заменить может преподаватель с тегом {% include "tag_chip.html" with tag=edit_form.tag %}
+                                                    {% else %}
+                                                        У преподавателя нет тега: подойдёт любой
+                                                    {% endif %}
+                                                </span>
+                                                <div class="free-result" data-free-result hidden></div>
+                                            </div>
 
                                             <label for="new-name">Другое название</label>
                                             <input id="new-name" type="text" name="new_pair_name"
@@ -237,7 +299,11 @@
                                         {% endif %}
 
                                         <div class="change-inline-buttons">
-                                            <button class="auth-button" type="submit">Сохранить</button>
+                                            <button class="auth-button" type="submit">{% if edit_form.act == "cancel" %}Отменить пару{% else %}Сохранить{% endif %}</button>
+                                            {% if edit_form.act == "move" %}
+                                                <a class="change-inline-cancel"
+                                                   href="?date={{ selected_date_iso }}&amp;edit=1&amp;act=pick&amp;slot={{ edit_form.slot }}&amp;number={{ edit_form.number }}">Выбрать пустую пару кликом</a>
+                                            {% endif %}
                                             <a class="change-inline-cancel"
                                                href="?date={{ selected_date_iso }}&amp;edit=1">Закрыть</a>
                                         </div>
@@ -251,11 +317,21 @@
                     </div>
                 {% endif %}
 
+                {% if day.working_saturday %}
+                    </div><div class="sat-panel">
+                        {% include "saturday_notes.html" with memos=day.memos new_memo_url=day.new_memo_url back_group=group.group_id %}
+                    </div></div>
+                {% elif day.is_saturday %}
+                    {% include "saturday_notes.html" with memos=day.memos new_memo_url=day.new_memo_url back_group=group.group_id %}
+                {% endif %}
+
             </article>
 
         {% endfor %}
 
     </section>
+
+    {% include "pair_legend.html" %}
 
     {% if group_stats %}
         <section class="group-stats" aria-label="Сводка по группе">

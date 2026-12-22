@@ -14,9 +14,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from django.db.models import Count
-
 from schedule.access import own_teacher_id
-from schedule.descriptions import can_edit_description
 from schedule.changes import (
     FIRST_PAIR,
     LAST_PAIR,
@@ -28,7 +26,8 @@ from schedule.changes import (
     load_changes,
     resolve_group_day,
 )
-from schedule.weeks import load_semesters, week_filter, week_kind
+from schedule.descriptions import can_edit_description
+from schedule.exams import exam_days
 from schedule.models import (
     ROLE_STUDENT,
     Calendar,
@@ -39,6 +38,8 @@ from schedule.models import (
     Profile,
     ScheduleChange,
 )
+from schedule.versions import active_q, in_force
+from schedule.weeks import load_semesters, week_filter, week_kind
 
 from .models import Mark
 
@@ -130,14 +131,16 @@ def _resolve(group_id, day, days_by_number, changes):
     return result
 
 
-def _days_by_group(group_ids, weekday_id, kind):
+def _days_by_group(group_ids, weekday_id, kind, day):
     """Постоянное расписание групп на день недели: {группа: {номер: Day}}.
 
-    kind — верхняя или нижняя неделя (schedule.weeks.week_kind).
+    kind — верхняя или нижняя неделя (schedule.weeks.week_kind), day — дата:
+    берётся версия расписания, действующая в этот день.
     """
     result = defaultdict(dict)
 
     records = Day.objects.filter(
+        active_q(day),
         group_id__in=group_ids,
         weekday_id=weekday_id,
         week__in=week_filter(kind),
@@ -166,6 +169,7 @@ def teacher_day_lessons(teacher_id, day):
 
     group_ids = set(
         Day.objects.filter(
+            active_q(day),
             weekday_id=weekday_id,
             week__in=week_filter(kind),
             pair__teacher_id=teacher_id,
@@ -182,10 +186,15 @@ def teacher_day_lessons(teacher_id, day):
     if not group_ids:
         return []
 
-    days = _days_by_group(group_ids, weekday_id, kind)
+    days = _days_by_group(group_ids, weekday_id, kind, day)
     lessons = []
+    # В день экзаменационного события у группы обычных занятий нет
+    off_exam = exam_days(group_ids, day, day)
 
     for group_id in group_ids:
+        if (group_id, day) in off_exam:
+            continue
+
         for lesson in _resolve(group_id, day, days.get(group_id, {}), changes):
             if lesson["teacher_id"] == teacher_id:
                 lessons.append(lesson)
@@ -240,6 +249,7 @@ def week_lessons(group_id, monday):
         pair_number__range=(FIRST_PAIR, LAST_PAIR),
     ).select_related("pair", "pair__teacher", "group"))
     semesters = load_semesters()
+    off_exam = exam_days([group_id], monday, saturday)
 
     week = []
 
@@ -247,13 +257,14 @@ def week_lessons(group_id, monday):
         day = monday + timedelta(days=offset)
         lessons = []
 
-        if is_school_day(day, holidays):
+        if is_school_day(day, holidays) and (group_id, day) not in off_exam:
             allowed = week_filter(week_kind(day, semesters))
             slots = {
                 record.pair_number: record
                 for record in records
                 if record.weekday_id == day.isoweekday()
                 and record.week in allowed
+                and in_force(record, day)
             }
             lessons = _resolve(group_id, day, slots, changes)
 
@@ -277,6 +288,22 @@ def can_grade(user, lesson):
     teacher_id = own_teacher_id(user)
 
     return bool(teacher_id) and teacher_id == lesson["teacher_id"]
+
+
+def edit_expired(user, day, today):
+    """Вышел ли срок правки оценок за это занятие (настройка «mark_edit_days»).
+
+    0 — срока нет. Администратор правит всегда; остальным (преподавателю)
+    после N дней со дня занятия правка закрыта.
+    """
+    from schedule import site_settings
+
+    days = site_settings.get(site_settings.MARK_EDIT_DAYS)
+
+    if not days or user.is_staff:
+        return False
+
+    return (today - day).days > days
 
 
 def teaches_in_group(teacher_id, group_id):

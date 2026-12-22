@@ -19,6 +19,10 @@
  *    (если есть) или её текст. Повторный щелчок меняет порядок; пустые
  *    значения всегда внизу. Без JavaScript таблица остаётся как есть.
  *
+ * 4. Предустановки цвета периода: блок data-color-presets с кнопками
+ *    data-color; нажатие подставляет цвет в поле «Цвет» той же формы.
+ *    Яркость сайт всё равно подберёт при сохранении.
+ *
  * Если JavaScript выключен, страницы работают как раньше: список показывается
  * целиком, а предпросмотр остаётся скрытым.
  */
@@ -146,7 +150,7 @@
 
             chip.style.backgroundColor = value;
             chip.style.color = textColor(value);
-            chip.textContent = label || "Название";
+            chip.textContent = label || T("Название");
             chip.title = label;
         }
 
@@ -275,4 +279,84 @@
         document.querySelectorAll("[data-tag-preview]"),
         initTagPreview
     );
+
+    /* ---------- 4. Предустановки цвета периода ---------- */
+
+    function initColorPresets(box) {
+        var form = box.closest("form");
+        var color = form && form.querySelector('input[name$="color"]');
+
+        if (!color) {
+            return;
+        }
+
+        box.hidden = false;
+
+        Array.prototype.forEach.call(
+            box.querySelectorAll("button[data-color]"),
+            function (button) {
+                button.addEventListener("click", function () {
+                    color.value = button.getAttribute("data-color");
+                    color.dispatchEvent(new Event("input", { bubbles: true }));
+                });
+            }
+        );
+    }
+
+    Array.prototype.forEach.call(
+        document.querySelectorAll("[data-color-presets]"),
+        initColorPresets
+    );
+})();
+
+/*
+ * Форма пары: показываются только группы выбранных факультета и курса.
+ * У галочек групп в атрибутах data-faculty и data-course их номера.
+ * Без JavaScript видны все группы, а сервер всё равно проверяет выбор.
+ */
+(function () {
+    "use strict";
+
+    function pick(form, suffix) {
+        return form.querySelector('select[name$="' + suffix + '"]');
+    }
+
+    function apply(form) {
+        var faculty = pick(form, "faculty");
+        var course = pick(form, "course");
+        var boxes = form.querySelectorAll("input[data-faculty][data-course]");
+
+        if (!faculty || !course || !boxes.length) {
+            return;
+        }
+
+        Array.prototype.forEach.call(boxes, function (box) {
+            var fits = (!faculty.value || box.getAttribute("data-faculty") === faculty.value)
+                && (!course.value || box.getAttribute("data-course") === course.value);
+            var label = box.closest("label") || box.parentNode;
+
+            label.hidden = !fits;
+
+            if (!fits && box.checked) {
+                // Выбранная, но не подходящая группа остаётся видимой:
+                // сервер покажет понятную ошибку
+                label.hidden = false;
+            }
+        });
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        Array.prototype.forEach.call(document.forms, function (form) {
+            var faculty = pick(form, "faculty");
+            var course = pick(form, "course");
+
+            if (!faculty || !course) {
+                return;
+            }
+
+            faculty.addEventListener("change", function () { apply(form); });
+            course.addEventListener("change", function () { apply(form); });
+            apply(form);
+        });
+    });
 })();

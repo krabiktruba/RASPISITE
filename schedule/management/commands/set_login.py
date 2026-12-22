@@ -60,14 +60,14 @@ class Command(BaseCommand):
         try:
             new = normalize_gmail(options["new"])
         except ValidationError as exc:
-            raise CommandError(" ".join(exc.messages))
+            raise CommandError(" ".join(exc.messages)) from None
 
         try:
             user = User.objects.get(username=options["old"])
         except User.DoesNotExist:
             raise CommandError(
                 f"Пользователь «{options['old']}» не найден."
-            )
+            ) from None
 
         if User.objects.filter(username__iexact=new).exclude(
             pk=user.pk

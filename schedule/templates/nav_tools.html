@@ -1,0 +1,41 @@
+{# Язык и оформление: у гостей в шапке, у вошедших — вверху панели меню #}
+<!-- Язык: русский или казахский (cookie, раунд 82) -->
+<form class="lang-switch" method="post" action="{% url 'set_language' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button type="submit" name="lang" value="ru" lang="ru"
+            class="lang-button{% if request.lang != 'kk' %} is-current{% endif %}"
+            aria-label="Русский язык" title="Русский">РУС</button>
+    <button type="submit" name="lang" value="kk" lang="kk"
+            class="lang-button{% if request.lang == 'kk' %} is-current{% endif %}"
+            aria-label="Қазақ тілі" title="Қазақша">ҚАЗ</button>
+</form>
+
+<!-- Оформление: авто / светлое / тёмное (cookie, раунд 83) -->
+{% with theme=request.COOKIES.raspi_theme %}
+<form class="theme-switch" method="post" action="{% url 'set_theme' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button type="submit" name="theme"
+            value="{% if theme == 'light' %}dark{% elif theme == 'dark' %}auto{% else %}light{% endif %}"
+            class="theme-button"
+            data-label-auto="Оформление: как в системе"
+            data-label-light="Оформление: светлое"
+            data-label-dark="Оформление: тёмное"
+            aria-label="{% if theme == 'light' %}Оформление: светлое{% elif theme == 'dark' %}Оформление: тёмное{% else %}Оформление: как в системе{% endif %}"
+            title="{% if theme == 'light' %}Оформление: светлое{% elif theme == 'dark' %}Оформление: тёмное{% else %}Оформление: как в системе{% endif %}">
+        <svg class="theme-icon is-auto" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+            <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M10 3a7 7 0 0 1 0 14Z" fill="currentColor"/>
+        </svg>
+        <svg class="theme-icon is-light" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+            <circle cx="10" cy="10" r="3.6" fill="currentColor"/>
+            <path d="M10 2v2.2M10 15.8V18M2 10h2.2M15.8 10H18M4.3 4.3l1.6 1.6M14.1 14.1l1.6 1.6M15.7 4.3l-1.6 1.6M5.9 14.1l-1.6 1.6"
+                  fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <svg class="theme-icon is-dark" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+            <path d="M16.5 11.6A6.8 6.8 0 0 1 8.4 3.5a6.8 6.8 0 1 0 8.1 8.1Z" fill="currentColor"/>
+        </svg>
+    </button>
+</form>
+{% endwith %}

@@ -87,7 +87,7 @@
 
                     <div class="user-filter">
                         <label for="user-group">Группа</label>
-                        <select id="user-group" name="group">
+                        <select id="user-group" name="group" data-pick="groups" data-pick-label="Группа">
                             <option value="">Все группы</option>
                             {% for group in groups %}
                                 <option value="{{ group.pk }}"{% if filters.group == group.pk %} selected{% endif %}>{{ group.group_name }}</option>
@@ -193,8 +193,6 @@
                                         </div>
                                     {% elif row.is_teacher %}
                                         <span class="users-hint">никого не курирует</span>
-                                    {% else %}
-                                        <span class="users-hint">—</span>
                                     {% endif %}
                                 </td>
 
@@ -229,7 +227,8 @@
                                         {% endif %}
 
                                         {% if row.is_student %}
-                                            <select name="group"
+                                            <select name="group" data-pick="groups"
+                                                    data-pick-label="Группа студента {{ row.user.get_username }}"
                                                     aria-label="Группа {{ row.user.get_username }}">
                                                 <option value="">— не назначена —</option>
                                                 {% for group in groups %}

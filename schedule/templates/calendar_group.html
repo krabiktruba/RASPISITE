@@ -1,0 +1,12 @@
+{# Выбор группы для окраски календаря (периоды групп). Без JavaScript: кнопка «Показать» #}
+<form class="calendar-group" method="get" action="{{ action }}">
+    {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <label for="calendar-group">Группа</label>
+    <select id="calendar-group" name="group" data-pick="groups" data-pick-label="Группа">
+        <option value="">Общий календарь</option>
+        {% for item in groups %}
+            <option value="{{ item.pk }}"{% if selected_group and selected_group.pk == item.pk %} selected{% endif %}>{{ item.group_name }}</option>
+        {% endfor %}
+    </select>
+    <button class="date-nav-link" type="submit">Показать</button>
+</form>

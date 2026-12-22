@@ -1,0 +1,177 @@
+{% extends "main.html" %}
+
+{% block content %}
+<div class="daily-page" id="import-page">
+
+    <header class="daily-header page-head">
+        <div class="page-head-title">
+            <p class="page-head-caption">Умная загрузка №{{ batch.pk }}</p>
+            <h1>ПРЕДПРОСМОТР</h1>
+        </div>
+        <div class="page-head-actions">
+            <a class="date-nav-link" href="{% url 'import_home' %}">← К журналу</a>
+        </div>
+    </header>
+
+    <p class="users-hint">Пока вы не нажмёте «Применить», в базе ничего не меняется. После смены типа данных, строки заголовков или столбцов нажмите «Пересчитать».</p>
+
+    <form method="post" class="import-form">
+        {% csrf_token %}
+        {# Первая кнопка формы: Enter в поле не должен отвечать на вопрос #}
+        <button type="submit" name="action" value="recheck" class="import-default" tabindex="-1" aria-hidden="true">Пересчитать</button>
+
+        {% if ai_error %}<p class="import-error">{{ ai_error }}</p>{% endif %}
+
+        {% if questions %}
+            <section class="users-card import-questions">
+                <h2>Нужны ваши ответы</h2>
+                <p class="users-hint">Этих людей и групп нет в базе, а файл на них ссылается. Строки с ними пока не загружаются. «Для всех» относится ко всем вопросам этого вида (преподаватели или группы).</p>
+                {% for q in questions %}
+                    <div class="import-question">
+                        <p>
+                            {% if q.type == "teacher" %}Преподавателя{% else %}Группы{% endif %}
+                            <strong>«{{ q.name }}»</strong> нет в базе (строк в файле: {{ q.count }}{% if q.lines %}, например {{ q.lines|join:", " }}{% endif %}; {{ q.table }}).
+                            {% if q.can_create %}Создать?{% else %}Создать нельзя: курс по названию не определить. Загрузите её таблицей «Группы» с курсом.{% endif %}
+                        </p>
+                        {% if q.type == "group" and q.course %}<p class="users-hint">Курс будет определён по названию: {{ q.course }}.</p>{% endif %}
+                        <div class="import-question-buttons">
+                            {% if q.can_create %}
+                                <button type="submit" name="answer" value="{{ q.token }}|yes" class="date-nav-link edit-link">Да, создать</button>
+                            {% endif %}
+                            <button type="submit" name="answer" value="{{ q.token }}|no" class="date-nav-link">Нет, пропустить</button>
+                            {% if q.can_create %}
+                                <button type="submit" name="answer" value="{{ q.token }}|yes_all" class="date-nav-link edit-link">Да для всех</button>
+                            {% endif %}
+                            <button type="submit" name="answer" value="{{ q.token }}|no_all" class="date-nav-link">Нет для всех</button>
+                            <button type="submit" name="answer" value="{{ q.token }}|cancel" class="link-button danger-link">Отмена загрузки</button>
+                        </div>
+                    </div>
+                {% endfor %}
+            </section>
+        {% endif %}
+
+        <section class="users-card import-total{% if outcome.failed %} is-error{% elif can_apply %} is-ok{% endif %}">
+            {% if undecided %}
+                <p><strong>Не определён тип данных:</strong> {{ undecided|join:", " }}. Выберите тип или «Не загружать».</p>
+            {% endif %}
+            {% if questions %}
+                <p><strong>Применить пока нельзя:</strong> ответьте на вопросы выше.</p>
+            {% endif %}
+            {% if outcome.failed %}
+                <p><strong>Есть ошибки: ничего не будет сохранено.</strong> Поправьте столбцы здесь или исправьте файл и загрузите заново.</p>
+            {% elif can_apply %}
+                <p><strong>Ошибок нет.</strong> Добавится: {{ outcome.created }}, обновится: {{ outcome.updated }}, без изменений: {{ outcome.unchanged }}.</p>
+            {% endif %}
+        </section>
+
+        {% for item in items %}
+            <section class="users-card import-table{% if item.report.fatal or item.report.errors %} is-error{% endif %}">
+                <h2>{{ item.name }}</h2>
+                <p class="users-hint">{{ item.source }} · строк данных: {{ item.row_count }}</p>
+                {% if item.by_ai %}
+                    <p class="import-ai-badge">Подобрано ИИ{% if item.comment %}: {{ item.comment }}{% endif %}. Проверьте столбцы: ИИ мог ошибиться.</p>
+                {% endif %}
+
+                <div class="import-controls">
+                    <label>Что это
+                        <select name="kind_{{ item.index }}">
+                            <option value=""{% if not item.kind and not item.skip %} selected{% endif %}>— выберите —</option>
+                            <option value="skip"{% if item.skip %} selected{% endif %}>Не загружать</option>
+                            {% for key, title in kinds %}
+                                <option value="{{ key }}"{% if item.kind == key and not item.skip %} selected{% endif %}>{{ title }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Строка заголовков
+                        <select name="head_{{ item.index }}">
+                            {% for number, label in item.header_options %}
+                                <option value="{{ number }}"{% if item.header_row == number %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                </div>
+
+                {% if ai_ready and not item.by_ai and not item.skip %}
+                    <p><button type="submit" name="ask_ai" value="{{ item.index }}" class="link-button">Спросить ИИ</button></p>
+                {% endif %}
+
+                {% if item.kind and not item.skip %}
+                    <table class="users-table import-map">
+                        <thead><tr><th>Что нужно сайту</th><th>Столбец в файле</th></tr></thead>
+                        <tbody>
+                            {% for target in item.targets %}
+                                <tr>
+                                    <td>{{ target.name }}{% if target.required %} <span class="import-required" title="обязательно">*</span>{% endif %}{% if target.name == "Время" %} <span class="users-hint">(начало–конец одной ячейкой)</span>{% endif %}</td>
+                                    <td>
+                                        <select name="map_{{ item.index }}_{{ target.number }}">
+                                            <option value="">— нет —</option>
+                                            {% for number, label in item.columns %}
+                                                <option value="{{ number }}"{% if target.column == number %} selected{% endif %}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+
+                    {% if item.missing %}
+                        <p class="import-error">Не найдены обязательные столбцы: {{ item.missing|join:", " }}.</p>
+                    {% endif %}
+                    {% if item.unused %}
+                        <p class="users-hint">Не используются: {{ item.unused|join:"; " }}.</p>
+                    {% endif %}
+                    {% if item.personal %}
+                        <p class="users-hint">Не загружаются как личные данные: {{ item.personal|join:", " }}.</p>
+                    {% endif %}
+
+                    {% if item.report %}
+                        {% if item.report.fatal %}
+                            <p class="import-error">{{ item.report.fatal|capfirst }}.</p>
+                        {% else %}
+                            <p>Добавится: {{ item.report.created }}; обновится: {{ item.report.updated }}; без изменений: {{ item.report.unchanged }}.</p>
+                        {% endif %}
+                        {% for note in item.report.notes %}<p class="users-hint">{{ note }}</p>{% endfor %}
+                        {% if item.errors %}
+                            <p class="import-error">Ошибок: {{ item.report.errors|length }}</p>
+                            <ul class="workshop-report-list">
+                                {% for text in item.errors %}<li>{{ text }}</li>{% endfor %}
+                            </ul>
+                            {% if item.more_errors %}<p class="users-hint">И ещё ошибок: {{ item.more_errors }}.</p>{% endif %}
+                        {% endif %}
+                        {% if item.report.warnings %}
+                            <p class="users-hint">Предупреждения (не мешают):</p>
+                            <ul class="workshop-report-list">
+                                {% for text in item.report.warnings|slice:":20" %}<li>{{ text }}</li>{% endfor %}
+                            </ul>
+                        {% endif %}
+                        {% if item.report.sample %}
+                            <div class="users-table-wrap">
+                                <table class="users-table import-sample">
+                                    <thead><tr>{% for name in item.headers %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+                                    <tbody>
+                                        {% for row in item.report.sample %}
+                                            <tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p class="users-hint">Первые строки в том виде, в каком они будут загружены (—: значение не меняется).</p>
+                        {% endif %}
+                    {% endif %}
+                {% elif item.skip %}
+                    <p class="users-hint">Эта таблица не загружается.</p>
+                {% elif not ai_ready %}
+                    <p class="users-hint">Если сайт не понял таблицу, выберите тип вручную. Подбирать столбцы по смыслу может локальный ИИ, но он не подключён (см. настройку AI_IMPORT_URL).</p>
+                {% endif %}
+            </section>
+        {% endfor %}
+
+        <div class="import-actions">
+            <button type="submit" name="action" value="recheck" class="date-nav-link">Пересчитать</button>
+            <button type="submit" name="action" value="apply" class="date-nav-link edit-link"{% if not can_apply %} disabled{% endif %}>Применить загрузку</button>
+            <button type="submit" name="action" value="cancel" class="link-button danger-link">Отменить загрузку</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

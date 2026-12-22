@@ -1,0 +1,12 @@
+{# Плашки периодов дня: название, даты, описание. Для телефона это единственное место, где виден период #}
+{% if plates %}
+    <ul class="period-plates">
+        {% for plate in plates %}
+            <li class="period-plate" style="{{ plate.style }}">
+                <strong>{{ plate.name }}</strong>
+                <span class="period-plate-dates">{{ plate.dates }}</span>
+                {% if plate.description %}<span class="period-plate-text">{{ plate.description }}</span>{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% endif %}

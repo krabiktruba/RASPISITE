@@ -1,0 +1,48 @@
+{# Поля формы раздела Кузни. «Периоды» выводятся вручную: группы с поиском, предустановки цвета #}
+{% if key == "period" %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+        {% if field.name == "groups" %}
+            <div class="period-groups" data-filter>
+                <span class="period-groups-title">{{ field.label }}</span>
+                <input type="search" data-filter-input autocomplete="off"
+                       maxlength="40" placeholder="Найти группу…"
+                       aria-label="Найти группу">
+                <div class="period-groups-list">
+                    {% for choice in field %}
+                        <label class="period-group" data-filter-item>
+                            {{ choice.tag }}
+                            <span>{{ choice.choice_label }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+                <p class="workshop-hint" data-filter-empty hidden>Ничего не найдено.</p>
+                {{ field.errors }}
+            </div>
+        {% elif field.name == "for_all_groups" %}
+            <label class="workshop-check">{{ field }} {{ field.label }}</label>
+            {% if field.help_text %}<span class="workshop-hint">{{ field.help_text }}</span>{% endif %}
+            {{ field.errors }}
+        {% else %}
+            <p>
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.help_text %}<span class="workshop-hint">{{ field.help_text }}</span>{% endif %}
+                {{ field.errors }}
+            </p>
+            {% if field.name == "color" %}
+                <div class="period-presets" data-color-presets hidden>
+                    <span class="workshop-hint">Быстрый выбор:</span>
+                    {% for preset_key, preset_label, preset_color in period_presets %}
+                        <button type="button" class="period-preset"
+                                data-color="{{ preset_color }}"
+                                style="--swatch: {{ preset_color }}"
+                                title="{{ preset_label }}">{{ preset_label }}</button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endif %}
+    {% endfor %}
+{% else %}
+    {{ form.as_p }}
+{% endif %}

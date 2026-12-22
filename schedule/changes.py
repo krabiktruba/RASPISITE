@@ -19,6 +19,7 @@ from django.db.models import Q
 from .dates import short_label
 from .limits import FIRST_PAIR, LAST_PAIR
 from .models import Day, ScheduleChange
+from .versions import active_q, in_force
 from .weeks import (
     WEEK_LABELS,
     WEEK_LOWER,
@@ -117,9 +118,10 @@ def find_change(index, day, group_id, pair_id, number):
 
 def _lesson(subject, teacher, status="", note="", change=None,
             editable=True, group=None, number=None, pair_id=None,
-            description="", room=""):
+            description="", room="", teacher_id=None):
     return {
         "pair_id": pair_id,
+        "teacher_id": teacher_id,
         "subject": subject,
         "description": description,
         "room": room,
@@ -132,6 +134,20 @@ def _lesson(subject, teacher, status="", note="", change=None,
         "group": group,
         "number": number,
     }
+
+
+def day_cancelled(lessons):
+    """Отменён ли день целиком: пары в нём есть, и все они отменены.
+
+    lessons — занятия дня (None для пустых ячеек пропускаются). Если среди
+    них есть хоть одна не отменённая (идёт, заменена, перенесена сюда или
+    перенесена отсюда), день не считается отменённым.
+    """
+    held = [lesson for lesson in lessons if lesson]
+
+    return bool(held) and all(
+        lesson["status"] == STATUS_CANCEL for lesson in held
+    )
 
 
 def _move_target(change):
@@ -150,23 +166,31 @@ def describe_original(pair, change):
     """Занятие в его исходном слоте с учётом правки (если она есть)."""
     subject = pair.pair_name
     teacher = pair.teacher.teacher_name
+    teacher_id = pair.teacher_id
 
     description = pair.description
 
     if change is None:
-        return _lesson(subject, teacher, description=description)
+        return _lesson(
+            subject, teacher, description=description, teacher_id=teacher_id
+        )
 
     if change.change_type == CANCEL:
+        note = "Пара отменена"
+
+        if change.reason:
+            note += f": {change.reason}"
+
         return _lesson(
-            subject, teacher, STATUS_CANCEL,
-            "Пара отменена", change, description=description,
+            subject, teacher, STATUS_CANCEL, note, change,
+            description=description, teacher_id=teacher_id,
         )
 
     if change.change_type == MOVE:
         return _lesson(
             subject, teacher, STATUS_MOVED_FROM,
             f"Перенесена на {_move_target(change)}", change,
-            description=description,
+            description=description, teacher_id=teacher_id,
         )
 
     # REPLACE
@@ -186,6 +210,7 @@ def describe_original(pair, change):
         "Замена: " + ", ".join(notes) if notes else "Замена",
         change,
         description="" if change.new_pair_name else description,
+        teacher_id=change.new_teacher_id or teacher_id,
     )
 
 
@@ -205,6 +230,7 @@ def describe_moved_in(change):
         editable=False,
         description=change.pair.description,
         room=change.group.room,
+        teacher_id=change.pair.teacher_id,
     )
 
 
@@ -221,21 +247,24 @@ def _is_move_target(change, day):
 # Расписание группы
 # ---------------------------------------------------------------------------
 
-def group_days_by_number(group_id, weekday_id, kind):
+def group_days_by_number(group_id, weekday_id, kind, day=None):
     """Постоянное расписание группы на день недели: {номер: Day}.
 
     kind — какая это неделя (WEEK_UPPER / WEEK_LOWER, см. week_kind): берутся
-    пары «каждую неделю» и пары этой недели.
+    пары «каждую неделю» и пары этой недели. day — дата: берётся версия
+    расписания, действующая в этот день (без даты — все версии).
     """
-    return {
-        record.pair_number: record
-        for record in Day.objects.filter(
-            group_id=group_id,
-            weekday_id=weekday_id,
-            week__in=week_filter(kind),
-            pair_number__range=(FIRST_PAIR, LAST_PAIR),
-        ).select_related("pair", "pair__teacher", "group")
-    }
+    records = Day.objects.filter(
+        group_id=group_id,
+        weekday_id=weekday_id,
+        week__in=week_filter(kind),
+        pair_number__range=(FIRST_PAIR, LAST_PAIR),
+    ).select_related("pair", "pair__teacher", "group")
+
+    if day is not None:
+        records = records.filter(active_q(day))
+
+    return {record.pair_number: record for record in records}
 
 
 def current_slots(records, weekday_id, kind):
@@ -400,6 +429,9 @@ def teacher_lessons(teacher_id, dates, base_records, changes):
             if record.week not in week_filter(kinds[day]):
                 continue
 
+            if not in_force(record, day):
+                continue
+
             change = find_change(
                 index, day, record.group_id, record.pair_id, record.pair_number
             )
@@ -416,6 +448,7 @@ def teacher_lessons(teacher_id, dates, base_records, changes):
             and original_day in result
         ):
             slots = Day.objects.filter(
+                active_q(original_day),
                 group_id=change.group_id,
                 pair_id=change.pair_id,
                 weekday_id=original_day.isoweekday(),
@@ -470,6 +503,7 @@ def teacher_conflict(teacher_id, day, number, changes, skip_change_id=None):
     kind = week_kind(day)
 
     records = Day.objects.filter(
+        active_q(day),
         weekday_id=day.isoweekday(),
         week__in=week_filter(kind),
         pair_number=number,
@@ -506,6 +540,7 @@ def teacher_conflict(teacher_id, day, number, changes, skip_change_id=None):
                 or (
                     change.old_pair_number is None
                     and Day.objects.filter(
+                        active_q(day),
                         group_id=change.group_id,
                         pair_id=change.pair_id,
                         weekday_id=day.isoweekday(),

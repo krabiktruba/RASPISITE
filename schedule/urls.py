@@ -10,7 +10,6 @@ from . import (
 )
 from .forms import GmailLoginForm
 
-
 urlpatterns = [
     # Главная страница (логотип в шапке)
     path(
@@ -18,6 +17,14 @@ urlpatterns = [
         views.main_page,
         name="home",
     ),
+
+    # Язык сайта (русский / казахский), раунд 82
+    path(
+        "lang/",
+        views.set_language,
+        name="set_language",
+    ),
+    path("theme/", views.set_theme, name="set_theme"),
 
     # Цвета тегов (таблица стилей для меток)
     path(
@@ -112,10 +119,29 @@ urlpatterns = [
         views.group_schedule,
         name="group_schedule",
     ),
+    path("memos/new/", views.memo_form, name="memo_new"),
+    path("memos/<int:memo_id>/edit/", views.memo_form, name="memo_edit"),
+    path(
+        "memos/<int:memo_id>/delete/",
+        views.memo_delete,
+        name="memo_delete",
+    ),
+    path("changes/", views.changes_list, name="changes_list"),
+    path("changes/bulk/", views.bulk_changes, name="bulk_changes"),
+    path(
+        "changes/<int:change_id>/rollback/",
+        views.change_rollback,
+        name="change_rollback",
+    ),
     path(
         "groups/<int:group_id>/change/",
         views.group_change,
         name="group_change",
+    ),
+    path(
+        "groups/<int:group_id>/free-teachers/",
+        views.group_free_teachers,
+        name="group_free_teachers",
     ),
     path(
         "groups/<int:group_id>/edit/",
@@ -123,9 +149,76 @@ urlpatterns = [
         name="group_edit",
     ),
     path(
+        "groups/<int:group_id>/versions/",
+        views.group_versions,
+        name="group_versions",
+    ),
+    path(
+        "groups/<int:group_id>/exams/",
+        views.group_exams,
+        name="group_exams",
+    ),
+    path(
         "groups/",
         views.daily_schedule,
         name="groups",
+    ),
+    path("practice/", views.practice_home, name="practice_home"),
+    path("practice/new/", views.practice_form, name="practice_new"),
+    path(
+        "practice/companies/",
+        views.practice_companies,
+        name="practice_companies",
+    ),
+    path(
+        "practice/<int:practice_id>/",
+        views.practice_detail,
+        name="practice_detail",
+    ),
+    path(
+        "practice/<int:practice_id>/sheet.xlsx",
+        views.practice_sheet_xlsx,
+        name="practice_sheet_xlsx",
+    ),
+    path(
+        "practice/<int:practice_id>/edit/",
+        views.practice_form,
+        name="practice_edit",
+    ),
+    path(
+        "practice/work/<int:assignment_id>/",
+        views.practice_work,
+        name="practice_work",
+    ),
+    path(
+        "practice/work/<int:assignment_id>/report/",
+        views.practice_report,
+        name="practice_report",
+    ),
+    path(
+        "practice/work/<int:assignment_id>/report.docx",
+        views.practice_report_docx,
+        name="practice_report_docx",
+    ),
+    path(
+        "practice/work/<int:assignment_id>/diary.docx",
+        views.practice_diary_docx,
+        name="practice_diary_docx",
+    ),
+    path(
+        "practice/work/<int:assignment_id>/image/",
+        views.practice_image_upload,
+        name="practice_image_upload",
+    ),
+    path(
+        "practice/work/<int:assignment_id>/grade/",
+        views.practice_grade,
+        name="practice_grade",
+    ),
+    path(
+        "practice/image/<int:image_id>/",
+        views.practice_image,
+        name="practice_image",
     ),
     path(
         "teachers/",
@@ -133,9 +226,49 @@ urlpatterns = [
         name="teachers",
     ),
     path(
+        "teachers/load/",
+        views.teachers_load,
+        name="teachers_load",
+    ),
+    path(
         "reference/",
         reference_views.reference_page,
         name="reference",
+    ),
+    path(
+        "workshop/import/",
+        views.import_home,
+        name="import_home",
+    ),
+    path(
+        "workshop/import/<int:batch_id>/",
+        views.import_preview,
+        name="import_preview",
+    ),
+    path(
+        "workshop/import/<int:batch_id>/rollback/",
+        views.import_rollback,
+        name="import_rollback",
+    ),
+    path(
+        "workshop/elevator/",
+        views.elevator_home,
+        name="elevator_home",
+    ),
+    path(
+        "workshop/settings/",
+        views.site_settings_page,
+        name="site_settings",
+    ),
+    path(
+        "workshop/archive/",
+        views.graduate_archive,
+        name="graduate_archive",
+    ),
+    path(
+        "workshop/elevator/<int:transition_id>/undo/",
+        views.elevator_undo,
+        name="elevator_undo",
     ),
     path(
         "workshop/export/",
@@ -151,6 +284,21 @@ urlpatterns = [
         "pair/<int:pair_id>/description/",
         description_views.pair_description,
         name="pair_description",
+    ),
+    path(
+        "notifications/",
+        views.notifications,
+        name="notifications",
+    ),
+    path(
+        "log/",
+        views.action_log,
+        name="action_log",
+    ),
+    path(
+        "pick/",
+        views.pick,
+        name="pick",
     ),
     path(
         "workshop/overview/",

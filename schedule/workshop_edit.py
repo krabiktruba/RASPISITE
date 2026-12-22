@@ -4,28 +4,33 @@
 записи для выбора, находит нужную, проверяет, можно ли её удалить, и
 готовит предупреждение о том, что удалится вместе с ней.
 
-Шесть разделов Кузни: теги групп, теги преподавателей, группы, пары, семестры
-и дежурные
+Восемь разделов Кузни: теги групп, теги преподавателей, группы, пары,
+семестры, дежурные, учебные годы и периоды
 (преподавателей добавляют на странице «Пользователи»).
 """
 
 from .dates import WEEKDAY_NAMES
-from .weeks import compatible as weeks_compatible
 from .models import (
+    AcademicYear,
     Day,
     Duty,
     Group,
     GroupTag,
     Pair,
     PairGroup,
+    Period,
     Profile,
     ScheduleChange,
     Semester,
     Teacher,
     TeacherTag,
 )
+from .weeks import compatible as weeks_compatible
 
-EDIT_KEYS = ("group_tag", "teacher_tag", "group", "pair", "semester", "duty")
+EDIT_KEYS = (
+    "group_tag", "teacher_tag", "group", "pair", "semester", "duty",
+    "academic_year", "period",
+)
 
 # Разделы-теги: у каждого своя таблица
 TAG_MODELS = {"group_tag": GroupTag, "teacher_tag": TeacherTag}
@@ -44,12 +49,18 @@ def _queryset(key):
     if key == "semester":
         return Semester.objects.order_by("semester_number")
 
+    if key == "academic_year":
+        return AcademicYear.objects.order_by("-start_date")
+
+    if key == "period":
+        return Period.objects.order_by("-start_date", "name", "period_id")
+
     if key == "duty":
         return Duty.objects.select_related("teacher").order_by(
             "weekday", "shift_id", "teacher__teacher_name", "duty_id"
         )
 
-    return Pair.objects.select_related("teacher").order_by(
+    return Pair.objects.select_related("teacher", "faculty").order_by(
         "pair_name", "teacher__teacher_name", "pair_id"
     )
 
@@ -61,6 +72,9 @@ def edit_items(key):
 
 def item_label(key, obj):
     """Подпись записи в списке выбора."""
+    if key == "group_tag":
+        return obj.full_name
+
     if key in TAG_MODELS:
         return obj.tag_name
 
@@ -74,13 +88,29 @@ def item_label(key, obj):
             + (" · 1-я неделя нижняя" if obj.swap_weeks else "")
         )
 
+    if key == "academic_year":
+        return (
+            f"{obj.name} · {obj.start_date:%d.%m.%Y} — "
+            f"{obj.end_date:%d.%m.%Y}"
+        )
+
+    if key == "period":
+        return (
+            f"{obj.name} · {obj.start_date:%d.%m.%Y} — "
+            f"{obj.end_date:%d.%m.%Y}"
+            + ("" if obj.for_all_groups else " · не весь колледж")
+        )
+
     if key == "duty":
         return (
             f"{WEEKDAY_NAMES.get(obj.weekday, obj.weekday)} · "
             f"{obj.shift_id} смена · {obj.teacher.teacher_name}"
         )
 
-    return f"{obj.pair_name} · {obj.teacher.teacher_name}"
+    return (
+        f"{obj.pair_name} · {obj.teacher.teacher_name} · "
+        f"{obj.faculty.code}, {obj.course_id} курс"
+    )
 
 
 def find_item(key, raw_id):
@@ -102,7 +132,27 @@ def find_item(key, raw_id):
 
 def delete_blocker(key, obj):
     """Текст причины, по которой запись нельзя удалить, или пустая строка."""
-    # Сейчас ничто не мешает удалению: остальное удаляется с предупреждением
+    # Факультет с группами или парами не удалить: на нём держатся их названия
+    # и привязки. Остальное удаляется с предупреждением.
+    if key == "group_tag":
+        groups = Group.objects.filter(group_tag=obj).count()
+        pairs = Pair.objects.filter(faculty=obj).count()
+
+        if groups or pairs:
+            parts = []
+
+            if groups:
+                parts.append(f"групп: {groups}")
+
+            if pairs:
+                parts.append(f"пар: {pairs}")
+
+            return (
+                "Факультет нельзя удалить, пока к нему относятся "
+                + ", ".join(parts)
+                + ". Сначала удалите их."
+            )
+
     return ""
 
 
@@ -120,12 +170,6 @@ def _parts(pairs):
 
 def delete_warning(key, obj):
     """Что произойдёт при удалении (для подтверждения). Может быть пустым."""
-    if key == "group_tag":
-        count = Group.objects.filter(group_tag=obj).count()
-
-        if count:
-            return f"Тег будет снят у групп: {count}."
-
     if key == "teacher_tag":
         count = Teacher.objects.filter(teacher_tag=obj).count()
 
@@ -134,6 +178,15 @@ def delete_warning(key, obj):
 
     if key == "semester":
         return "Оценки и расписание не удаляются: пропадёт только период."
+
+    if key == "academic_year":
+        return (
+            "Удалится только учебный год: семестры, расписание и оценки "
+            "остаются."
+        )
+
+    if key == "period":
+        return "Удалится только период: расписание и оценки не меняются."
 
     if key == "duty":
         return "Удалится только это дежурство, расписание не меняется."
