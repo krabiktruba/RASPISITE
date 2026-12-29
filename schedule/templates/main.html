@@ -201,8 +201,8 @@
     </header>
 
     <main class="page-content">
-        {# «Назад»: вертикальная планка у правого края main; закреплена
-           за верхом main и прокручивается вместе со страницей #}
+        {% comment %}«Назад»: вертикальная планка у правого края main; закреплена
+           за верхом main и прокручивается вместе со страницей{% endcomment %}
         {% if nav_back_url %}
             <a href="{{ nav_back_url }}" class="back-strip" data-back
                title="Назад" aria-label="Назад">

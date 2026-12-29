@@ -214,3 +214,36 @@ class MainTemplateTests(TestCase):
         self.assertRegex(
             html, r'<div class="page-loader" aria-hidden="true">'
         )
+
+
+class TemplateCommentTests(SimpleTestCase):
+    """«{# … #}» в Django однострочный: если закрывающее «#}» на другой
+    строке, текст комментария выводится на страницу как есть (раунд 87)."""
+
+    def test_no_multiline_hash_comments_in_templates(self):
+        bad = []
+
+        for app in ("schedule", "diary"):
+            root = settings.BASE_DIR / app / "templates"
+
+            for path in root.rglob("*.html"):
+                text = path.read_text(encoding="utf-8")
+
+                for line_no, line in enumerate(text.splitlines(), 1):
+                    if "{#" in line and "#}" not in line.split("{#", 1)[1]:
+                        bad.append(f"{path.name}:{line_no}")
+
+        self.assertEqual(
+            bad, [],
+            "Многострочный «{# #}» показывается на странице; "
+            "используйте {% comment %}…{% endcomment %}",
+        )
+
+
+class BackStripTests(TestCase):
+    def test_login_page_has_no_raw_comment_text(self):
+        html = self.client.get(reverse("login")).content.decode()
+
+        self.assertNotIn("{#", html)
+        self.assertNotIn("#}", html)
+        self.assertNotIn("вертикальная планка", html)
